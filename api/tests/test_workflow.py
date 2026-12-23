@@ -206,7 +206,7 @@ def test_technology_marketplace_with_food_delivery_receives_food_rule(monkeypatc
         "request",
         plan_store(profile={"regulated_activities": ["ecommerce_marketplace", "food_delivery"]}, rows=[obligation("fssai", rule=rule)]),
     )
-    response = client.get("/api/workflow/plan", params={"business_id": BUSINESS_ID}, headers=auth_headers())
+    response = client.get("/api/workflow/plan", params={"business_id": BUSINESS_ID, "as_of": "2026-08-12"}, headers=auth_headers())
     assert [row["id"] for row in response.json()["obligations"]] == ["fssai"]
 
 
@@ -217,7 +217,7 @@ def test_unknown_gst_returns_question_not_obligation(monkeypatch):
         "request",
         plan_store(profile={"gst_registration_status": None}, rows=[obligation("gstr-3b", rule=gst_rule)]),
     )
-    response = client.get("/api/workflow/plan", params={"business_id": BUSINESS_ID}, headers=auth_headers())
+    response = client.get("/api/workflow/plan", params={"business_id": BUSINESS_ID, "as_of": "2026-08-12"}, headers=auth_headers())
     body = response.json()
     assert body["obligations"] == []
     assert [question["key"] for question in body["questions"]] == ["gst_registration_status"]
@@ -230,7 +230,7 @@ def test_confirmed_gst_returns_gstr_3b(monkeypatch):
         "request",
         plan_store(profile={"gst_registration_status": "registered"}, rows=[obligation("gstr-3b", rule=rule)]),
     )
-    response = client.get("/api/workflow/plan", params={"business_id": BUSINESS_ID}, headers=auth_headers())
+    response = client.get("/api/workflow/plan", params={"business_id": BUSINESS_ID, "as_of": "2026-08-12"}, headers=auth_headers())
     assert [row["id"] for row in response.json()["obligations"]] == ["gstr-3b"]
 
 

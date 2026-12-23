@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
@@ -301,6 +301,8 @@ async def _load_reviewed_evidence(
     conflicted_ids.update(_conflicting_claim_ids([row for _, row, _ in candidates]))
 
     verified_pairs: list[tuple[int, str, VerifiedClaim, SourceCitation]] = []
+    current_now = datetime.now(UTC)
+    freshness_reference = datetime.combine(as_of, time.max, tzinfo=UTC) if as_of < current_now.date() else current_now
     for _, row, reasons in candidates:
         passage = passage_by_id.get(row["source_passage_id"])
         version = version_by_id.get(passage.get("source_version_id")) if passage else None
@@ -312,6 +314,7 @@ async def _load_reviewed_evidence(
             or version.get("review_status") != "approved"
             or not _source_is_fresh(
                 version.get("last_checked_at"),
+                now=freshness_reference,
                 max_age_days=2 if row.get("risk_level") == "critical" or row.get("claim_type") in {"deadline", "rate", "threshold", "penalty", "eligibility"} else 90,
             )
             or not _date_window_active(version.get("effective_from"), version.get("effective_to"), as_of)

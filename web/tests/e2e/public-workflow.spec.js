@@ -75,12 +75,14 @@ test("workflow events preserve anonymous correlation and reject private payloads
   await page.getByRole("checkbox", { name: /Client onboarding brief/ }).check();
   await page.getByRole("button", { name: "Analyze selected document" }).click();
   await page.getByText("Evidence 1 · page 1", { exact: true }).click();
-  const events = await page.evaluate(() => window.workflowEvents);
-  expect(events.map((event) => event.name)).toEqual([
+  await expect.poll(() =>
+    page.evaluate(() => window.workflowEvents.map((event) => event.name)),
+  ).toEqual([
     "analysis_started",
     "supported_answer_received",
     "evidence_opened",
   ]);
+  const events = await page.evaluate(() => window.workflowEvents);
   expect(
     new Set(events.map((event) => event.properties.workflow_id)).size,
   ).toBe(1);
