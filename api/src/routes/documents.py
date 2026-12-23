@@ -361,15 +361,16 @@ async def _upload_document_sync(
                 logger.error("document_failed_status_update", exc_info=True, extra={"event": "document_failed_status_update", "request_id": getattr(request.state, "request_id", None)})
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     except Exception:
-        try:
-            await storage.request(
-                "PATCH",
-                "documents",
-                params={"id": f"eq.{document_id}"},
-                payload={"status": "failed", "error_code": "processing_failed"},
-            )
-        except Exception:
-            logger.error("document_failed_status_update", exc_info=True, extra={"event": "document_failed_status_update", "request_id": getattr(request.state, "request_id", None)})
+        if record_created and not vector_indexed:
+            try:
+                await storage.request(
+                    "PATCH",
+                    "documents",
+                    params={"id": f"eq.{document_id}"},
+                    payload={"status": "failed", "error_code": "processing_failed"},
+                )
+            except Exception:
+                logger.error("document_failed_status_update", exc_info=True, extra={"event": "document_failed_status_update", "request_id": getattr(request.state, "request_id", None)})
         logger.error(
             "document_upload_failed",
             exc_info=True,
@@ -568,6 +569,8 @@ async def delete_document(document_id: str, request: Request, user_id: str = Dep
             payload={"status": "deleted", "processing_stage": "deleted", "processing_progress": 100},
         )
         return {"message": "Document removed.", "request_id": getattr(request.state, "request_id", None)}
+    except HTTPException:
+        raise
     except SupabaseRestError as exc:
         raise HTTPException(status_code=503, detail="The document inventory is temporarily unavailable.") from exc
     except Exception:

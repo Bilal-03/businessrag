@@ -1,10 +1,24 @@
 # BizGuide implementation status
 
-Last updated: 2026-08-13
+Last updated: 2026-11-09
 
 This is the working status list for the implementation plan. Update it whenever a slice is completed; do not mark a task complete until its verification checks pass.
 
 Status legend: `[x]` implementation verified in the repository; `[ ]` blocked on external rollout or unfinished code. External gates are listed separately below.
+
+## Document-to-action milestone (2026-11-09)
+
+- [x] Stable message IDs/turn ordering, serialized idempotent persistence, corrected citation reads, and navigation without history writes.
+- [x] Explicit document selections checked against live owner/workspace inventory and retrieval filters.
+- [x] Structured findings and editable suggestions with exact-passage provenance checks.
+- [x] User-confirmed actions with server-derived evidence and database duplicate prevention.
+- [x] Isolated public landing/demo/case-study routes and synthetic downloadable PDF.
+- [x] Anonymous workflow metrics, event/property allowlists, reproducible SQL/Python analysis.
+- [x] Curated 30-case evaluation framework, paired internal browser benchmark, case study, resume copy, and two-minute recording.
+- [ ] Complete live semantic evaluation of the latest prompt revision: Gemini daily quota exhausted; owner review and the 27/30 gate remain open.
+- [ ] Apply the new additive migration and deploy backend/frontend in staging/production. This milestone is local implementation only.
+
+See `docs/DOCUMENT_WORKFLOW_RELEASE.md` and `docs/PORTFOLIO_CASE_STUDY.md` for evidence and limitations.
 
 ## Completed
 

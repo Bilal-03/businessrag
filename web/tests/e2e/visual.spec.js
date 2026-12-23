@@ -1,6 +1,23 @@
 import { expect, test } from '@playwright/test';
 import { openAuthenticatedApp, openAuthenticatedChat } from './fixtures';
 
+test('public landing visual baseline', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion:'reduce' });
+  await page.goto('/');
+  await expect(page.getByRole('heading',{name:/Less document confusion/})).toBeVisible();
+  await expect(page).toHaveScreenshot('public-landing.png',{fullPage:true});
+});
+
+test('public evidence and action review visual baseline', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion:'reduce' });
+  await page.goto('/#demo');
+  await page.getByRole('checkbox',{name:/Client onboarding brief/}).check();
+  await page.getByRole('button',{name:'Analyze selected document'}).click();
+  await page.getByText('Evidence 2 · page 2',{exact:true}).click();
+  await page.getByRole('button',{name:'Review & save',exact:true}).first().click();
+  await expect(page).toHaveScreenshot('public-action-review.png',{fullPage:true});
+});
+
 test('authenticated dashboard workspace visual baseline', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openAuthenticatedApp(page);
@@ -17,7 +34,7 @@ test('authenticated dashboard workspace visual baseline', async ({ page }) => {
 test('authenticated chat workspace visual baseline', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openAuthenticatedChat(page);
-  await expect(page.getByRole('heading', { name: 'What would you like to verify?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'From a document to a clear next step' })).toBeVisible();
   await page.waitForTimeout(400);
   await expect(page).toHaveScreenshot('chat-workspace.png', { fullPage: true });
 });

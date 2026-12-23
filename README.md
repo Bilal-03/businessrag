@@ -1,8 +1,8 @@
 <div align="center">
   <img src="web/public/brand/bizguide-ai-logo-light.svg" alt="BizGuide AI full wordmark" width="360" />
   <h1>BizGuide AI</h1>
-  <p><strong>Source-aware business guidance for Indian founders and SMEs</strong></p>
-  <p>Ask better questions. Bring the right context. See what supports the answer.</p>
+  <p><strong>Business documents to evidence-linked next steps for first-time service founders</strong></p>
+  <p>Understand the document. Inspect the evidence. Confirm your next step.</p>
 
   <p>
     <a href="https://businessrag.vercel.app"><img src="https://img.shields.io/badge/Live%20demo-businessrag.vercel.app-9d3f26?style=flat-square&logo=vercel&logoColor=white" alt="Live demo" /></a>
@@ -23,6 +23,19 @@
 
 > [!IMPORTANT]
 > BizGuide AI is an educational-beta product, not a law firm, tax advisor, or substitute for professional advice. Legal, tax, regulatory, deadline, rate, penalty, and eligibility decisions must be checked against the original authority and, where appropriate, a qualified professional.
+
+## Document-to-action portfolio milestone
+
+The public entry point now introduces one focused workflow. Explore `/#demo` without an account, open your authenticated workspace at `/#workspace`, or read the product story at `/#case-study`. The demo uses a fictional agency, synthetic PDF, prepared answers, and temporary in-memory actions; it never writes production records.
+
+The signed-in workflow adds explicit source selection, editable evidence-linked actions, stable message ordering, idempotent action confirmation, and anonymous workflow metrics. Reviewed compliance remains separate and unchanged in coverage.
+
+- [Product case study and actual internal results](docs/PORTFOLIO_CASE_STUDY.md)
+- [Migration, compatibility, and deployment order](docs/DOCUMENT_WORKFLOW_RELEASE.md)
+- [Evaluation rubric and remaining quality gate](docs/PRODUCT_EVALUATION.md)
+- [Product-focused resume copy](output/pdf/Bilal-Choudhary-Product-Resume.pdf)
+
+**Status:** implemented and locally verified; not deployed. The live-model semantic gate remains open because of Gemini's daily quota and pending owner review. There are no customer adoption or growth claims.
 
 ## Current status
 
@@ -89,15 +102,15 @@ The central product decision is simple: context is explicit. A question is answe
 The interface is responsive across desktop, tablet, and mobile layouts, with keyboard-operable controls, reduced-motion behavior, focus-visible states, and touch-sized actions. The previews below are the latest approved dashboard visual baselines from the current workspace UI.
 
 <p align="center">
-  <img src="audit-desktop.png" alt="BizGuide AI desktop workspace" width="94%" />
+  <img src="web/tests/e2e/visual.spec.js-snapshots/dashboard-workspace-desktop-win32.png" alt="BizGuide AI desktop workspace" width="94%" />
 </p>
 
 <details>
   <summary><strong>See responsive previews</strong></summary>
   <br />
   <p align="center">
-    <img src="audit-tablet.png" alt="BizGuide AI tablet workspace" width="48%" />
-    <img src="audit-mobile.png" alt="BizGuide AI mobile workspace" width="28%" />
+    <img src="web/tests/e2e/visual.spec.js-snapshots/dashboard-workspace-tablet-win32.png" alt="BizGuide AI tablet workspace" width="48%" />
+    <img src="web/tests/e2e/visual.spec.js-snapshots/dashboard-workspace-mobile-win32.png" alt="BizGuide AI mobile workspace" width="28%" />
   </p>
 </details>
 
@@ -202,7 +215,7 @@ Open `.env` and fill in the backend values described in [Environment variables](
 
 ### 2. Apply the database migrations
 
-Apply every SQL migration in `supabase/migrations/` in filename order, through `0014_bilingual_review_controls.sql`. Use a staging Supabase project first and verify authenticated RLS behavior before connecting a production client.
+Apply every SQL migration in `supabase/migrations/` in filename order, through `20261109160233_document_action_workflow.sql`. Use a staging Supabase project first and verify authenticated RLS behavior before connecting a production client.
 
 The migration chain is intentionally additive. The active chat and review UI is English-only even though the migration history retains bilingual review fields for compatibility.
 
@@ -377,7 +390,7 @@ python scripts/monitor_sources.py
 python scripts/check_release_gates.py
 ```
 
-Apply migrations in filename order through `0014`. Validate with a staging project before any production rollout.
+Apply migrations in filename order through `20261109160233_document_action_workflow.sql`. Validate with a staging project before any production rollout.
 
 ## Quality checks
 
@@ -405,14 +418,14 @@ The functional browser suite uses deterministic Supabase and API fixtures; it do
 
 ### Portfolio demo recording
 
-The repository includes a paced, fixture-backed walkthrough for portfolio use. It covers the standard-user workspace surfaces with synthetic data, adds branded captions to the captured page, and produces a silent 1280×720 MP4 without calling production services.
+The repository includes a roughly two-minute walkthrough of the public synthetic document-to-action demo. It records findings, evidence inspection, edited action confirmation, and the product story without calling production services.
 
 ```bash
 cd web
 npm run demo:portfolio
 ```
 
-The final artifact is written to `artifacts/bizguide-ai-portfolio-demo.mp4`. To run the steps separately, use `npm run demo:record` for the raw Playwright recording and `npm run demo:convert` for conversion. The converter tries macOS `avconvert` first, then explicitly falls back to FFmpeg when the native tool cannot read Playwright’s WebM input. The generated media is ignored by Git; only the demo configuration, test, and commands are source-controlled.
+The final artifact is `artifacts/bizguide-ai-portfolio-demo.webm`. Run `npm run demo:record` for the raw Playwright capture and `npm run demo:convert` to export its native WebM format. The exporter works on Windows, macOS, and Linux without platform-specific video converters. Generated video is ignored by Git.
 
 ### Release evidence
 

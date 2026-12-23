@@ -6,6 +6,7 @@ test('streams a source-aware answer with citation metadata', async ({ page }) =>
   const documentsToggle = page.getByRole('button', { name: 'Documents', exact: true });
   await expect(documentsToggle).toBeEnabled();
   await documentsToggle.click();
+  await page.getByRole('checkbox', { name: /employee-handbook.pdf/ }).check();
   const input = page.getByLabel('Ask BizGuide a question');
   const requestPromise = page.waitForRequest(request => request.url().endsWith('/api/chat/stream') && request.method() === 'POST');
   await input.fill('What does my uploaded notice say?');
@@ -22,19 +23,21 @@ test('streams a source-aware answer with citation metadata', async ({ page }) =>
   await expect(page.getByText('Partial support')).toBeVisible();
   await expect(page.getByText('evaluated for 16 Aug 2026')).toBeVisible();
   await expect(page.getByText(/Sources from your documents/)).toBeVisible();
-  await expect(page.getByText('employee-handbook.pdf')).toBeVisible();
+  await expect(page.locator('.citation-list').getByText('employee-handbook.pdf')).toBeVisible();
   await expect(page.getByText('page 2')).toBeVisible();
 });
 
 test('wraps long document citation snippets inside the chat panel', async ({ page }) => {
   await openAuthenticatedChat(page, { chatMode: 'long-document-snippet' });
   await page.getByRole('button', { name: 'Documents', exact: true }).click();
+  await page.getByRole('checkbox', { name: /employee-handbook.pdf/ }).check();
 
   const input = page.getByLabel('Ask BizGuide a question');
   await input.fill('Show the relevant document excerpt.');
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByText(/Sources from your documents/)).toBeVisible();
 
+  await page.getByText('Inspect supporting passage', { exact: true }).first().click();
   const widths = await page.locator('.message-ai').evaluate(element => {
     const snippet = element.querySelector('.citation-snippet');
     const chat = element.closest('.chat-container');
@@ -84,6 +87,7 @@ test('sends business and document context only when both toggles are enabled', a
   await expect(page.getByText(BUSINESSES[0].legal_name, { exact: true }).first()).toBeVisible();
   await businessToggle.click();
   await documentsToggle.click();
+  await page.getByRole('checkbox', { name: /employee-handbook.pdf/ }).check();
 
   const input = page.getByLabel('Ask BizGuide a question');
   const requestPromise = page.waitForRequest(request => request.url().endsWith('/api/chat/stream') && request.method() === 'POST');
@@ -102,8 +106,8 @@ test('keeps the mobile home hierarchy clear above the fixed composer', async ({ 
   await page.setViewportSize({ width: 393, height: 696 });
   await openAuthenticatedChat(page, { chatMode: 'stream' });
 
-  await expect(page.getByRole('heading', { name: 'What would you like to verify?' })).toBeVisible();
-  await expect(page.locator('.chat-starter-prompt')).toHaveCount(3);
+  await expect(page.getByRole('heading', { name: 'From a document to a clear next step' })).toBeVisible();
+  await expect(page.locator('.chat-starter-prompt')).toHaveCount(2);
   await expect(page.locator('.action-card')).toHaveCount(0);
 
   const starterBox = await page.locator('.chat-starter-prompts').boundingBox();
@@ -117,6 +121,7 @@ test('keeps the mobile home hierarchy clear above the fixed composer', async ({ 
 test('supports multiline questions and sends with Enter', async ({ page }) => {
   await openAuthenticatedChat(page, { chatMode: 'stream' });
   await page.getByRole('button', { name: 'Documents', exact: true }).click();
+  await page.getByRole('checkbox', { name: /employee-handbook.pdf/ }).check();
   const input = page.getByLabel('Ask BizGuide a question');
   await input.fill('First line');
   await input.press('Shift+Enter');

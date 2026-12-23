@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: /portfolio-demo\.spec\.js/,
+  testMatch: /public-portfolio-demo\.spec\.js/,
   fullyParallel: false,
   workers: 1,
   timeout: 180_000,

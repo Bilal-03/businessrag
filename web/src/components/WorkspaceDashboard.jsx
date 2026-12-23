@@ -55,10 +55,23 @@ const WorkspaceDashboard = ({
   onNavigate,
   onSelectConversation,
   onNewChat,
+  onAnalyzeDocument,
+  activeBusinessId,
 }) => {
   const [documents, setDocuments] = useState([]);
   const [documentsLoading, setDocumentsLoading] = useState(true);
   const [documentsError, setDocumentsError] = useState('');
+  const [tasks, setTasks] = useState([]);
+  const [tasksError, setTasksError] = useState('');
+  useEffect(() => {
+    if (!activeBusinessId || !session?.access_token) { setTasks([]); return; }
+    const controller = new AbortController();
+    setTasks([]); setTasksError('');
+    fetch(`${apiUrl}/api/workflow/tasks?business_id=${encodeURIComponent(activeBusinessId)}`, { headers: { Authorization: `Bearer ${session.access_token}` }, signal: controller.signal })
+      .then(async response => { if (!response.ok) throw new Error('Actions unavailable'); const rows = await response.json(); if (!Array.isArray(rows)) throw new Error('Invalid actions'); setTasks(rows.filter(task => !['done', 'dismissed'].includes(task.status))); })
+      .catch(error => { if (error.name !== 'AbortError') setTasksError('Your next actions could not be loaded. Open the plan to retry.'); });
+    return () => controller.abort();
+  }, [apiUrl, session?.access_token, activeBusinessId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -153,7 +166,7 @@ const WorkspaceDashboard = ({
         </div>
       </section>
 
-      <section className="dashboard-metric-grid" aria-label="Workspace metrics">
+      <section className="dashboard-metric-grid dashboard-inventory-secondary" aria-label="Workspace metrics">
         {metrics.map(metric => {
           const Icon = metric.icon;
           return (
@@ -172,8 +185,8 @@ const WorkspaceDashboard = ({
       <section className="dashboard-source-cta" aria-labelledby="dashboard-source-title">
         <div className="dashboard-source-icon" aria-hidden="true"><UploadCloud size={22} /></div>
         <div>
-          <h2 id="dashboard-source-title">Add a source to ground your next answer</h2>
-          <p>Upload a PDF and BizGuide will keep its answers tied to the document evidence you provide.</p>
+          <h2 id="dashboard-source-title">A document. A clearer answer. Your next step.</h2>
+          <p>Select a PDF, inspect the evidence, and turn a useful finding into an action. No business profile needed to begin.</p>
         </div>
         <button type="button" className="btn-primary" onClick={() => onNavigate('upload')}>
           Upload PDF
@@ -189,6 +202,11 @@ const WorkspaceDashboard = ({
         </div>
       )}
 
+      <section className="dashboard-activity-card dashboard-next-actions" aria-label="Next actions">
+        <div className="dashboard-section-heading"><h2>Next actions</h2><button className="dashboard-text-action" type="button" onClick={() => onNavigate('workflow')}>View plan ↗</button></div>
+        {tasksError && <p role="status">{tasksError}</p>}
+        {tasks.length ? tasks.slice(0, 3).map(task => <button type="button" key={task.id} className="dashboard-conversation-row" onClick={() => onNavigate('workflow')}><CheckCircle2 size={17} /><span className="dashboard-row-copy"><strong>{task.title}</strong><span>{task.due_date ? `Your due date: ${formatDate(task.due_date)}` : 'No due date'} · {task.source_action_id ? 'Document evidence retained' : 'Your planning task'}</span></span></button>) : <p className="section-helper">{activeBusinessId ? 'Confirm a suggested next step from a document analysis to see it here.' : 'Understand a document first. Choose or create a business when you save an action.'}</p>}
+      </section>
       <div className="dashboard-activity-grid">
         <section className="dashboard-activity-card" aria-labelledby="dashboard-sources-heading">
           <div className="dashboard-section-heading">
@@ -219,6 +237,7 @@ const WorkspaceDashboard = ({
                       <span>{formatDate(document.created_at)} · {formatBytes(Number(document.byte_size) || 0)}</span>
                     </div>
                     <span className={`dashboard-status ${status.className}`}><StatusIcon size={12} aria-hidden="true" /> {status.label}</span>
+                    {document.status === 'indexed' && <button type="button" className="dashboard-text-action" onClick={() => onAnalyzeDocument?.(document)}>Analyze ↗</button>}
                   </div>
                 );
               })}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from datetime import UTC, date, datetime, timedelta
@@ -262,19 +263,25 @@ async def _load_reviewed_evidence(
     if not candidates:
         return [], [], sorted(unknown)
 
-    passage_ids = [row["source_passage_id"] for _, row, _ in candidates]
+    passage_ids = [row["source_passage_id"] for _, row, _ in candidates if row.get("source_passage_id")]
+    if not passage_ids:
+        return [], [], sorted(unknown)
     passages = await client.request(
         "GET", "source_passages",
         params={"select": "id,source_version_id,anchor,page_number,passage_text", "id": f"in.({','.join(passage_ids)})"},
     )
     passage_by_id = {row["id"]: row for row in passages}
-    version_ids = sorted({row["source_version_id"] for row in passages})
+    version_ids = sorted({row["source_version_id"] for row in passages if row.get("source_version_id")})
+    if not version_ids:
+        return [], [], sorted(unknown)
     versions = await client.request(
         "GET", "source_versions",
         params={"select": "id,source_document_id,publication_date,effective_from,effective_to,last_checked_at,content_hash,fetch_status,review_status", "id": f"in.({','.join(version_ids)})"},
     )
     version_by_id = {row["id"]: row for row in versions}
-    document_ids = sorted({row["source_document_id"] for row in versions})
+    document_ids = sorted({row["source_document_id"] for row in versions if row.get("source_document_id")})
+    if not document_ids:
+        return [], [], sorted(unknown)
     documents = await client.request(
         "GET", "source_documents",
         params={"select": "id,title,authority_name,canonical_url,source_tier,active", "id": f"in.({','.join(document_ids)})"},
@@ -359,11 +366,12 @@ async def _load_reviewed_evidence(
 def _document_citations(sources) -> list[SourceCitation]:
     return [
         SourceCitation(
+            evidence_id=f'document:{index}',
             source_kind="user_document", document_id=source.document_id,
             file_name=(source.file_name or "Uploaded document")[:255], page_number=source.page_number,
             snippet=" ".join(source.content.split())[:1200], score=source.score,
         )
-        for source in sources if source.document_id
+        for index, source in enumerate(sources, 1) if source.document_id
     ]
 
 
@@ -443,11 +451,40 @@ async def build_chat_response(
         coverage = _coverage_for(business, coverage_rows[0] if coverage_rows else None, coverage_cells)
 
     business_context_text = _business_context_text(business, profile) if business else ""
+    allowed_documents = None
+    # Check current RLS-backed inventory before retrieval: no soft-deleted,
+    # unindexed, other-owner, or other-workspace documents may support an answer.
+    if req.use_document_context and req.document_ids is not None:
+        if not req.document_ids:
+            raise HTTPException(status_code=422, detail='Choose an indexed document for this question.')
+        rows = await client.request('GET', 'documents', params={
+            'select': 'id,business_id,status', 'id': f"in.({','.join(req.document_ids)})",
+            'owner_id': f'eq.{user_id}', 'status': 'eq.indexed',
+        })
+        allowed_documents = [row['id'] for row in rows if row.get('status') == 'indexed' and row.get('business_id') == req.business_id]
+        if set(allowed_documents) != set(req.document_ids):
+            raise HTTPException(status_code=404, detail='A selected document is unavailable in this workspace. Refresh the source list.')
+    retrieval_scope = req.business_id if allowed_documents is not None else selected_business_id
     sources = (
-        retrieve_sources(req.query, user_id, selected_business_id)
+        await asyncio.to_thread(retrieve_sources, req.query, user_id, retrieval_scope, document_ids=allowed_documents)
+        if req.use_document_context and allowed_documents is not None
+        else await asyncio.to_thread(retrieve_sources, req.query, user_id, selected_business_id)
         if req.use_document_context
         else []
     )
+    if allowed_documents is not None:
+        sources = [source for source in sources if source.document_id in allowed_documents]
+    elif sources:
+        # Legacy clients may request account-wide retrieval without document_ids.
+        # Retain that interface while still checking live document availability.
+        ids = sorted({source.document_id for source in sources if source.document_id})
+        inventory = await client.request('GET', 'documents', params={'select':'id,status,business_id','id':f"in.({','.join(ids)})",'owner_id':f'eq.{user_id}','status':'eq.indexed'})
+        live_ids = {row['id'] for row in inventory if row.get('status') == 'indexed' and (not selected_business_id or row.get('business_id') == selected_business_id)}
+        sources = [source for source in sources if source.document_id in live_ids]
+    if req.analysis_goal and not sources:
+        return ChatResponse(answer='I could not find a supporting passage in the selected documents. Try a more specific question or a text-based PDF.',
+            answer_mode='user_document_analysis', evidence_status='cannot_verify', grounding='insufficient',
+            missing_inputs=['Relevant text in the selected documents'], effective_date=as_of, request_id=request_id)
     mode = classify_mode(
         req.query,
         has_documents=bool(sources),
@@ -472,7 +509,8 @@ async def build_chat_response(
             # prevent Gemini from answering the user's broader question.
             mode = "user_document_analysis" if sources else "general_business_guidance"
 
-    result = agent_generate_with_sources(
+    result = await asyncio.to_thread(
+        agent_generate_with_sources,
         req.query,
         agent_type,
         user_id=user_id,
@@ -481,7 +519,9 @@ async def build_chat_response(
         sources=sources,
         business_context_text=business_context_text,
         official_context_text=official_context_text,
+        **({'analysis_goal': req.analysis_goal} if req.analysis_goal and not official_citations else {}),
     )
+    missing.extend(result.missing_inputs)
 
     document_citations = _document_citations(sources)
     all_citations = [*official_citations, *document_citations]
@@ -521,9 +561,10 @@ async def build_chat_response(
 
     if sources:
         return ChatResponse(
+            suggested_actions=result.suggested_actions,
             answer=result.answer,
             answer_mode="user_document_analysis",
-            evidence_status="partially_supported",
+            evidence_status="cannot_verify" if result.grounding == 'insufficient' else "partially_supported",
             citations=all_citations,
             context_used=context_used,
             assumptions=assumptions,

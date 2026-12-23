@@ -4,7 +4,7 @@ import { UploadCloud, CheckCircle2, XCircle, Clock, Trash2, LoaderCircle, FileTe
 import { documentHistoryEntry, pollDocumentStatus } from '../lib/documentJobs';
 import { captureEvent, captureException, sizeBucket } from '../lib/observability';
 
-const UploadDocuments = ({ session, apiUrl, businessId }) => {
+const UploadDocuments = ({ session, apiUrl, businessId, onAnalyzeDocument }) => {
   const deleteConfirmationWindow = 8000;
   const [uploadHistory, setUploadHistory] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
@@ -15,6 +15,8 @@ const UploadDocuments = ({ session, apiUrl, businessId }) => {
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const fileInputRef = useRef(null);
   const pollControllersRef = useRef(new Map());
+  const businessRef = useRef(businessId);
+  businessRef.current = businessId;
 
   const updateHistoryEntry = useCallback((id, nextEntry) => {
     setUploadHistory(current => current.map(item => item.id === id ? { ...item, ...nextEntry } : item));
@@ -80,7 +82,7 @@ const UploadDocuments = ({ session, apiUrl, businessId }) => {
         try { data = await response.json(); } catch {}
         if (!response.ok) throw new Error(data.detail || 'Document inventory is unavailable.');
         if (!cancelled) {
-          const entries = Array.isArray(data) ? data.map(item => documentHistoryEntry(item)) : [];
+          const entries = Array.isArray(data) ? data.filter(item => (item.business_id || null) === (businessId || null)).map(item => documentHistoryEntry(item)) : [];
           setUploadHistory(entries);
           entries.filter(item => item.status === 'processing').forEach(item => trackDocument(item.id, item));
         }
@@ -131,6 +133,7 @@ const UploadDocuments = ({ session, apiUrl, businessId }) => {
       const newEntry = response.ok
         ? documentHistoryEntry({
           id: data.document_id,
+          business_id: businessId || null,
           file_name: data.file_name || file.name,
           byte_size: file.size,
           status: data.status || 'processing',
@@ -151,6 +154,7 @@ const UploadDocuments = ({ session, apiUrl, businessId }) => {
           stage: 'failed',
           message: data.detail || 'Upload failed',
         };
+      if (businessRef.current !== businessId) return;
       setUploadHistory(current => [newEntry, ...current]);
       setUploadStatus(response.ok
         ? (data.status === 'indexed' ? 'Upload complete.' : 'Upload queued. Processing will continue in the background.')
@@ -335,6 +339,7 @@ const UploadDocuments = ({ session, apiUrl, businessId }) => {
                   {item.status === 'processing' && <LoaderCircle size={20} color="var(--accent-primary)" className="spin" />}
                 </div>
                 <div className="upload-file-info">
+                  {item.status === 'success' && onAnalyzeDocument && <button type="button" className="workflow-secondary" onClick={() => onAnalyzeDocument(item)}>Analyze document</button>}
                   <div className="upload-file-name">{item.name}</div>
                   <div className="upload-file-meta">
                     <Clock size={12} /> {item.date} · {item.size}

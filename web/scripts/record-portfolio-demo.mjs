@@ -7,13 +7,13 @@ const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoDir = path.resolve(webDir, '..');
 const rawDir = path.join(repoDir, 'artifacts', 'portfolio-demo-raw');
 
+if (path.relative(repoDir, rawDir) !== path.join('artifacts', 'portfolio-demo-raw')) throw new Error('Unexpected recording directory');
 await rm(rawDir, { recursive: true, force: true });
 await mkdir(rawDir, { recursive: true });
 
-const npmCommand = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 const child = spawn(
-  npmCommand,
-  ['--no-install', 'playwright', 'test', '--config=playwright.demo.config.js'],
+  process.execPath,
+  [path.join(webDir, 'node_modules', '@playwright', 'test', 'cli.js'), 'test', '--config=playwright.demo.config.js'],
   { cwd: webDir, env: process.env, stdio: 'inherit' },
 );
 
@@ -27,4 +27,4 @@ if (exitCode !== 0) {
 }
 
 console.log(`Raw portfolio recording written under ${path.relative(repoDir, rawDir)}/`);
-console.log('Run `npm run demo:convert` from web/ to create the MP4 artifact.');
+console.log('Run `npm run demo:convert` from web/ to export the WebM artifact.');

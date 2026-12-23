@@ -137,10 +137,14 @@ class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=240)
     status: TaskStatus = "todo"
     due_date: date | None = None
+    source_message_id: Identifier | None = Field(default=None, max_length=120)
+    source_action_id: str | None = Field(default=None, min_length=1, max_length=120)
     recurrence_rule: dict[str, Literal["monthly", "quarterly", "yearly"]] | None = None
 
     _business_id = field_validator("business_id")(staticmethod(_validate_identifier))
     _obligation_id = field_validator("obligation_id")(staticmethod(_validate_identifier))
+    _source_message_id = field_validator('source_message_id')(staticmethod(_validate_identifier))
+    _source_action_id = field_validator('source_action_id')(staticmethod(_validate_identifier))
 
     @field_validator("recurrence_rule")
     @classmethod
@@ -167,6 +171,10 @@ class TaskRead(BaseModel):
     title: str
     status: TaskStatus
     due_date: date | None = None
+    source_message_id: Identifier | None = None
+    source_action_id: str | None = None
+    evidence_refs: list[dict[str, Any]] = Field(default_factory=list)
+    already_exists: bool = False
     completed_at: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None

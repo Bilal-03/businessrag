@@ -5,7 +5,10 @@ import Sidebar from './components/Sidebar';
 import WorkspaceHeader from './components/WorkspaceHeader';
 import WorkspaceDashboard from './components/WorkspaceDashboard';
 import ConversationHistory from './components/ConversationHistory';
-import { supabase } from './lib/supabase';
+import ActionSuggestions from './components/ActionSuggestions';
+import DocumentPicker from './components/DocumentPicker';
+import { startWorkflow, trackWorkflow } from './lib/workflowTelemetry';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { captureEvent, captureException, durationBucket, lengthBucket, sizeBucket } from './lib/observability';
 import {
   deleteAllConversations,
@@ -47,9 +50,8 @@ const SESSION_STORAGE_KEYS = [
 ];
 
 const STARTER_PROMPTS = [
-  { label: 'What should I verify for my business?', query: 'What should I verify first for my business?' },
-  { label: 'Summarize my uploaded sources.', query: 'Summarize my uploaded sources.' },
-  { label: 'What permits or registrations may apply?', query: 'What permits or registrations may apply to my business?' },
+  { label: 'Understand this document', query: 'Summarize the key facts in the selected document and show supporting evidence.', goal: 'understand' },
+  { label: 'Find my next steps', query: 'What practical next steps are supported by the selected document? What information is missing?', goal: 'next_steps' },
 ];
 
 const EMPTY_USER_PROFILE = { name: '', email: '', company: '' };
@@ -249,16 +251,25 @@ function fireNotification(title, body) {
   } catch {}
 }
 
-function App() {
+function App({ initialAuthMode = 'signin' } = {}) {
   const [currentView, setCurrentView]     = useState('dashboard');
   const [messages, setMessages]           = useState([]);
   const [input, setInput]                 = useState('');
   const [useBusinessContext, setUseBusinessContext] = useState(false);
   const [useDocumentContext, setUseDocumentContext] = useState(false);
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState([]);
+  const [analysisGoal, setAnalysisGoal] = useState('understand');
+  const [sourceRevision, setSourceRevision] = useState(0);
+  const [sourcePickerOpen, setSourcePickerOpen] = useState(true);
+  const workflowRef = useRef(null);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [isTyping, setIsTyping]           = useState(false);
   const [isRetrying, setIsRetrying]       = useState(false);
   const [isUploading, setIsUploading]     = useState(false);
   const [conversations, setConversations] = useState([]);
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
   const [activeConvId, setActiveConvId]   = useState(null);
   // Keep the desktop sidebar open, while starting compact navigation on phones.
   // This only affects presentation; navigation and application state stay the same.
@@ -273,7 +284,9 @@ function App() {
   const [activeBusinessProfile, setActiveBusinessProfile] = useState(null);
   const [persistenceStatus, setPersistenceStatus] = useState('loading');
   const [persistenceMessage, setPersistenceMessage] = useState('');
-  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [isAuthLoading, setIsAuthLoading] = useState(isSupabaseConfigured);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(initialAuthMode === 'recovery');
+  const [apiWakingMessage, setApiWakingMessage] = useState('');
   const [reviewerRoles, setReviewerRoles] = useState([]);
   const [feedbackState, setFeedbackState] = useState({});
   const fileInputRef = useRef(null);
@@ -298,6 +311,8 @@ function App() {
     setInput('');
     setUseBusinessContext(false);
     setUseDocumentContext(false);
+    setSelectedDocumentIds([]);
+    workflowRef.current = null;
     setIsRetrying(false);
     setActiveConvId(null);
     currentConvIdRef.current = null;
@@ -339,6 +354,11 @@ function App() {
 
   // Supabase Auth Listener
   useEffect(() => {
+    if (!isSupabaseConfigured) {
+      applySession(null);
+      setIsAuthLoading(false);
+      return undefined;
+    }
     let active = true;
     supabase.auth.getSession().then(({ data: { session: nextSession } }) => {
       if (!active) return;
@@ -350,7 +370,9 @@ function App() {
       setIsAuthLoading(false);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'PASSWORD_RECOVERY') setIsPasswordRecovery(true);
+      if (event === 'SIGNED_OUT') setIsPasswordRecovery(false);
       applySession(nextSession);
     });
 
@@ -384,8 +406,10 @@ function App() {
     if (!userId) return;
     let cancelled = false;
 
-    const savedUrl = localStorage.getItem(`bizguide_api_url:${userId}`);
-    if (savedUrl) setApiUrl(savedUrl);
+    if (import.meta.env.DEV) {
+      const savedUrl = localStorage.getItem(`bizguide_api_url:${userId}`);
+      if (savedUrl) setApiUrl(savedUrl);
+    }
     
     setPersistenceStatus('loading');
     setPersistenceMessage('');
@@ -411,7 +435,7 @@ function App() {
         });
         setBusinesses(nextBusinesses);
         setPersistenceStatus('ready');
-        setPersistenceMessage(result.migrated ? 'Your workspace was moved to the secured core data model. Legacy checklist state was not imported.' : '');
+        setPersistenceMessage('');
       })
       .catch(error => {
         if (cancelled) return;
@@ -441,16 +465,26 @@ function App() {
   }, [session?.user?.id]);
 
   useEffect(() => {
-    if (!session?.access_token) { setReviewerRoles([]); return; }
+    if (!session?.access_token) { setReviewerRoles([]); setApiWakingMessage(''); return undefined; }
     let cancelled = false;
+    const wakeupTimer = window.setTimeout(() => {
+      if (!cancelled) setApiWakingMessage('Waking up the API server… this can take up to a minute after inactivity.');
+    }, 5000);
     fetch(`${apiUrl}/api/review/me`, { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then(readApiResponse)
       .then(data => {
         const supportedRoles = ['CA', 'CS', 'lawyer', 'sector_specialist', 'catalog_admin'];
         if (!cancelled) setReviewerRoles(Array.isArray(data.roles) ? data.roles.filter(role => supportedRoles.includes(role)) : []);
       })
-      .catch(() => { if (!cancelled) setReviewerRoles([]); });
-    return () => { cancelled = true; };
+      .catch(() => { if (!cancelled) setReviewerRoles([]); })
+      .finally(() => {
+        window.clearTimeout(wakeupTimer);
+        if (!cancelled) setApiWakingMessage('');
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(wakeupTimer);
+    };
   }, [apiUrl, session?.access_token]);
 
   useEffect(() => {
@@ -506,6 +540,7 @@ function App() {
   }, []);
 
   const handleSelectBusiness = useCallback((businessId, profile = null) => {
+    setSelectedDocumentIds([]);
     setActiveBusinessId(businessId || null);
     setActiveBusinessProfile(profile || null);
     if (session?.user?.id) {
@@ -572,39 +607,37 @@ function App() {
   const persistCurrentConv = useCallback((msgs, convId) => {
     if (!convId || msgs.length === 0) return;
     const userId = session?.user?.id;
+    const firstQuestion = msgs.find(message => message.role === 'user')?.content;
+    const original = conversationsRef.current.find(item => item.id === convId);
+    const conversation = {
+      id: convId,
+      title: original?.title || generateTitle(firstQuestion),
+      messages: msgs,
+      businessId: original ? original.businessId : activeBusinessId,
+      date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
+    };
+    // Effects must not run inside a React state updater (StrictMode may replay it).
     setConversations(prev => {
       const existing = prev.find(c => c.id === convId);
-      let updated;
-      if (existing) {
-        updated = prev.map(c =>
-          c.id === convId
-            ? { ...c, messages: msgs, title: generateTitle(msgs[0]?.content) }
-            : c
-        );
-      } else {
-        const newConv = {
-          id: convId,
-          title: generateTitle(msgs[0]?.content),
-          messages: msgs,
-          date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-          businessId: activeBusinessId,
-        };
-        updated = [newConv, ...prev];
-      }
-      const conversation = updated.find(item => item.id === convId);
-      if (userId && conversation) {
-        saveConversation({ ...conversation, businessId: conversation.businessId || activeBusinessId }, userId)
-          .catch(error => {
-            setPersistenceStatus('unavailable');
-            setPersistenceMessage(error.message || 'Conversation history could not be saved.');
-          });
-      }
-      return updated;
+      return existing
+        ? prev.map(item => item.id === convId ? { ...item, messages: msgs } : item)
+        : [conversation, ...prev];
+    });
+    if (userId) return saveConversation(conversation, userId).catch(error => {
+      setPersistenceStatus('unavailable');
+      setPersistenceMessage(error.message || 'Conversation history could not be saved.');
+      throw error;
     });
   }, [activeBusinessId, session?.user?.id]);
 
   const handleSend = async (query) => {
     if (!query.trim() || isTyping || isUploading) return;
+    if (useDocumentContext && !selectedDocumentIds.length) {
+      setPersistenceMessage('Select an indexed source before asking a document question.');
+      return;
+    }
+    if (useDocumentContext && !workflowRef.current) workflowRef.current = startWorkflow(undefined, analysisGoal);
+    if (useDocumentContext) setSourcePickerOpen(false);
 
     const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     captureEvent('chat_submitted', {
@@ -618,7 +651,8 @@ function App() {
     // Switch to home/chat view when sending a message
     setCurrentView('chat');
 
-    const userMsg = { role: 'user', content: query };
+    const userMsg = { id: newUuid(), role: 'user', content: query, workflow: workflowRef.current };
+    const answerId = newUuid();
     const updatedMessages = [...messages, userMsg];
     setMessages(updatedMessages);
     setInput('');
@@ -629,6 +663,8 @@ function App() {
       currentConvIdRef.current = newUuid();
       setActiveConvId(currentConvIdRef.current);
     }
+    const requestConversationId = currentConvIdRef.current;
+    const requestWorkflow = workflowRef.current;
 
     try {
       const history = messages
@@ -640,10 +676,11 @@ function App() {
         .filter(message => (message.role === 'user' || message.role === 'assistant') && message.content);
       const requestBody = JSON.stringify({
         query,
-        conversation_id: currentConvIdRef.current,
-        business_id: useBusinessContext ? activeBusinessId : null,
+        conversation_id: requestConversationId,
+        business_id: useBusinessContext || useDocumentContext ? activeBusinessId : null,
         use_business_context: useBusinessContext && Boolean(activeBusinessId),
         use_document_context: useDocumentContext,
+        ...(useDocumentContext ? { document_ids: selectedDocumentIds, analysis_goal: analysisGoal } : {}),
         history,
       });
       const { data, usedStreaming } = await requestChatResponse({
@@ -655,7 +692,10 @@ function App() {
           captureEvent('chat_retry');
         },
         onStreamUpdate: streamed => {
+          if (currentConvIdRef.current !== requestConversationId) return;
           setMessages([...updatedMessages, {
+            id: answerId,
+            workflow: requestWorkflow,
             role: 'ai',
             content: streamed.answer,
             citations: streamed.citations || [],
@@ -672,11 +712,14 @@ function App() {
             effectiveDate: streamed.effective_date,
             profileVersion: streamed.profile_version,
             escalation: streamed.escalation,
+            suggestedActions: streamed.suggested_actions || [],
           }]);
         },
       });
       
       const aiMsg = {
+        id: answerId,
+        workflow: requestWorkflow,
         role: 'ai',
         content: data.answer || 'No response received',
         citations: Array.isArray(data.citations) ? data.citations : [],
@@ -693,10 +736,13 @@ function App() {
         effectiveDate: data.effective_date,
         profileVersion: data.profile_version,
         escalation: data.escalation,
+        suggestedActions: data.suggested_actions || [],
       };
       const finalMessages = [...updatedMessages, aiMsg];
-      setMessages(finalMessages);
-      persistCurrentConv(finalMessages, currentConvIdRef.current);
+      if (currentConvIdRef.current === requestConversationId) setMessages(finalMessages);
+      // Persistence failures must not replace a successfully generated answer.
+      await persistCurrentConv(finalMessages, requestConversationId)?.catch(() => {});
+      if (aiMsg.citations.length) trackWorkflow(requestWorkflow, 'supported_answer_received', { citation_count: aiMsg.citations.length, suggestion_count: aiMsg.suggestedActions.length });
       captureEvent('chat_completed', {
         grounding: aiMsg.grounding,
         citation_count: aiMsg.citations.length,
@@ -710,13 +756,14 @@ function App() {
       captureEvent('chat_failed', { has_request_id: Boolean(error.requestId) });
       const requestId = error.requestId ? `\n\nReference: \`${error.requestId}\`` : '';
       const errMsg = {
+        id: newUuid(),
         role: 'ai',
         content: `⚠️ ${userFacingChatError(error)}${requestId}`,
         retryQuery: query,
       };
       const finalMessages = [...updatedMessages, errMsg];
-      setMessages(finalMessages);
-      persistCurrentConv(finalMessages, currentConvIdRef.current);
+      if (currentConvIdRef.current === requestConversationId) setMessages(finalMessages);
+      persistCurrentConv(finalMessages, requestConversationId)?.catch(() => {});
     } finally {
       setIsTyping(false);
       setIsRetrying(false);
@@ -750,6 +797,30 @@ function App() {
     }
   };
 
+  const createMinimalBusiness = async name => {
+    const business = await saveBusiness({ name, type: 'Other', industryCode: 'other', industry: 'Other', status: 'Planning' }, session.user.id);
+    setBusinesses(current => [...current.filter(item => item.id !== business.id), business]);
+    captureEvent('business_created');
+    return business;
+  };
+
+  const saveSuggestedAction = async (message, action, changes) => {
+    try {
+      await persistCurrentConv(messagesRef.current, currentConvIdRef.current);
+      const response = await fetch(`${apiUrl}/api/workflow/tasks`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ ...changes, source_message_id: message.id, source_action_id: action.id }),
+      });
+      const data = await readApiResponse(response);
+      if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'The action could not be saved. Your edits are preserved.');
+      if (!data.already_exists) trackWorkflow(workflowRef.current, 'action_confirmed');
+      return data;
+    } catch (error) {
+      trackWorkflow(workflowRef.current, 'action_save_failed');
+      throw error;
+    }
+  };
+
   const handleFileUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -767,10 +838,15 @@ function App() {
 
     setCurrentView('chat');
     setIsUploading(true);
+    if (!currentConvIdRef.current) {
+      currentConvIdRef.current = newUuid();
+      setActiveConvId(currentConvIdRef.current);
+    }
+    const uploadConversationId = currentConvIdRef.current;
     captureEvent('upload_started', { size: sizeBucket(file.size), has_active_business: Boolean(activeBusinessId) });
-    const uploadMsg = { role: 'user', content: `📎 Uploading **${file.name}**…` };
-    const updatedMessages = [...messages, uploadMsg];
-    setMessages(updatedMessages);
+    const uploadMsg = { id: newUuid(), role: 'user', content: `📎 Uploading **${file.name}**…` };
+    const baseMessages = [...messagesRef.current, uploadMsg];
+    setMessages(baseMessages);
 
     const formData = new FormData();
     formData.append('file', file);
@@ -790,15 +866,19 @@ function App() {
       });
       const data = await readApiResponse(response);
       const resultMsg = response.ok
-        ? { role: 'ai', content: `✅ **${data.status === 'indexed' ? 'Upload complete.' : 'Upload queued.'}** ${data.message}\n\n${data.status === 'indexed' ? 'You can now ask questions that use this document as context.' : 'Processing continues in the background. Open Source Library to monitor progress.'} Always verify important legal and tax decisions against the original source or a qualified professional.` }
+        ? { id: newUuid(), role: 'ai', content: `✅ **${data.status === 'indexed' ? 'Upload complete.' : 'Upload queued.'}** ${data.message}\n\n${data.status === 'indexed' ? 'You can now ask questions that use this document as context.' : 'Processing continues in the background. Open Source Library to monitor progress.'} Always verify important legal and tax decisions against the original source or a qualified professional.` }
         : (() => {
             const { detail, requestId } = getApiError(data, response, 'We could not process this PDF.');
-            return { role: 'ai', content: `❌ **Upload failed:** ${detail}${requestId ? `\n\nReference: \`${requestId}\`` : ''}` };
+            return { id: newUuid(), role: 'ai', content: `❌ **Upload failed:** ${detail}${requestId ? `\n\nReference: \`${requestId}\`` : ''}` };
           })();
-      const finalMessages = [...updatedMessages, resultMsg];
-      setMessages(finalMessages);
-      persistCurrentConv(finalMessages, currentConvIdRef.current);
+      const finalMessages = [...baseMessages, resultMsg];
+      if (currentConvIdRef.current === uploadConversationId) setMessages(current => [...current, resultMsg]);
+      persistCurrentConv(finalMessages, uploadConversationId)?.catch(() => {});
       if (response.ok) {
+        setSourceRevision(value => value + 1);
+        setUseDocumentContext(true);
+        setSourcePickerOpen(true);
+        if (data.status === 'indexed') setSelectedDocumentIds([data.document_id]);
         captureEvent(data.status === 'indexed' ? 'upload_indexed' : 'upload_queued');
         fireNotification('BizGuide', data.status === 'indexed' ? `${file.name} uploaded and indexed successfully!` : `${file.name} is queued for processing.`);
       }
@@ -806,9 +886,8 @@ function App() {
     } catch (error) {
       captureException(error, { source: 'chat_upload' });
       captureEvent('upload_failed', { reason: 'network' });
-      const errMsg = { role: 'ai', content: '⚠️ Network error during upload. Please try again.' };
-      const finalMessages = [...updatedMessages, errMsg];
-      setMessages(finalMessages);
+      const errMsg = { id: newUuid(), role: 'ai', content: '⚠️ Network error during upload. Please try again.' };
+      if (currentConvIdRef.current === uploadConversationId) setMessages(current => [...current, errMsg]);
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -816,9 +895,8 @@ function App() {
   };
 
   const handleNewChat = () => {
-    if (messages.length > 0 && currentConvIdRef.current) {
-      persistCurrentConv(messages, currentConvIdRef.current);
-    }
+    workflowRef.current = null;
+    setSelectedDocumentIds([]);
     chatContainerRef.current?.scrollTo({ top: 0, behavior: 'auto' });
     setMessages([]);
     setInput('');
@@ -834,12 +912,19 @@ function App() {
     }
   };
 
+  const analyzeDocument = document => {
+    handleNewChat();
+    if (Object.hasOwn(document, 'business_id')) handleSelectBusiness(document.business_id, businesses.find(business => business.id === document.business_id));
+    setSelectedDocumentIds([document.id]); setUseDocumentContext(true);
+    setSourcePickerOpen(true);
+    setInput(STARTER_PROMPTS[0].query); workflowRef.current = startWorkflow();
+  };
+
   const handleSelectConversation = (convId) => {
     const conv = conversations.find(c => c.id === convId);
     if (conv) {
-      if (messages.length > 0 && currentConvIdRef.current) {
-        persistCurrentConv(messages, currentConvIdRef.current);
-      }
+      workflowRef.current = [...(conv.messages || [])].reverse().find(message => message.workflow)?.workflow || null;
+      setSelectedDocumentIds([]); setUseDocumentContext(false); setUseBusinessContext(false);
       setMessages(conv.messages || []);
       currentConvIdRef.current = convId;
       setActiveConvId(convId);
@@ -928,13 +1013,24 @@ function App() {
     return <div className="app-container" style={{ alignItems: 'center', justifyContent: 'center', color: 'white' }}>Loading...</div>;
   }
 
-  if (!session) {
-    return <Suspense fallback={<PanelFallback />}><Auth /></Suspense>;
+  if (!session || isPasswordRecovery) {
+    return (
+      <Suspense fallback={<PanelFallback />}>
+        <Auth
+          initialMode={initialAuthMode}
+          recoveryMode={isPasswordRecovery}
+          onRecoveryComplete={() => {
+            setIsPasswordRecovery(false);
+            window.history.replaceState({}, '', `${window.location.pathname}#workspace`);
+          }}
+        />
+      </Suspense>
+    );
   }
 
   return (
     <div className="app-container">
-      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to main content</a>
       <Sidebar
         currentView={currentView}
         setCurrentView={setCurrentView}
@@ -958,10 +1054,15 @@ function App() {
           profile={userProfile}
           onNewChat={handleNewChat}
         />
+        {apiWakingMessage && !persistenceMessage && (
+          <div className="persistence-banner notice" role="status" aria-live="polite">
+            <span>{apiWakingMessage}</span>
+          </div>
+        )}
         {persistenceMessage && (
           <div className={`persistence-banner ${persistenceStatus === 'unavailable' ? 'error' : 'notice'}`} role={persistenceStatus === 'unavailable' ? 'alert' : 'status'}>
             <span>{persistenceMessage}</span>
-            {persistenceStatus === 'unavailable' && <button type="button" className="persistence-retry" onClick={() => window.location.reload()}>Reload after migration</button>}
+            {persistenceStatus === 'unavailable' && messages.length > 0 && <button type="button" className="persistence-retry" onClick={() => persistCurrentConv(messages, currentConvIdRef.current)?.then(() => { setPersistenceStatus('ready'); setPersistenceMessage(''); }).catch(() => {})}>Retry save</button>}
           </div>
         )}
         <AnimatePresence mode="wait">
@@ -977,6 +1078,8 @@ function App() {
                 onNavigate={setCurrentView}
                 onSelectConversation={handleSelectConversation}
                 onNewChat={handleNewChat}
+                activeBusinessId={activeBusinessId}
+                onAnalyzeDocument={analyzeDocument}
               />
             </motion.div>
           ) : currentView === 'chat' ? (
@@ -1008,8 +1111,8 @@ function App() {
                     className="chat-empty-state"
                   >
                     <span className="chat-empty-mark" aria-hidden="true"><img src="/brand/bizguide-ai-mark.svg" alt="" /></span>
-                    <h2>What would you like to verify?</h2>
-                    <p>Ask about your business, uploaded sources, or next compliance steps.</p>
+                    <h2>From a document to a clear next step</h2>
+                    <p>Choose a goal, select a source, and inspect the evidence behind your answer.</p>
                     <div className="chat-starter-prompts" aria-label="Starter questions">
                       {STARTER_PROMPTS.map(prompt => (
                         <motion.button
@@ -1018,7 +1121,7 @@ function App() {
                           whileHover={{ y: -1 }}
                           whileTap={{ y: 0 }}
                           className="chat-starter-prompt"
-                          onClick={() => handleSend(prompt.query)}
+                          onClick={() => { setAnalysisGoal(prompt.goal); setUseDocumentContext(true); setSourcePickerOpen(true); setInput(prompt.query); workflowRef.current = startWorkflow(undefined, prompt.goal); }}
                         >
                           <span>{prompt.label}</span>
                           <span aria-hidden="true">↗</span>
@@ -1032,7 +1135,7 @@ function App() {
                     <AnimatePresence>
                       {messages.map((msg, idx) => (
                         <motion.div
-                          key={idx}
+                          key={msg.id || idx}
                           initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ duration: 0.3 }}
@@ -1082,8 +1185,9 @@ function App() {
                                           {citation.authority && citation.title !== citation.authority && <span> · {citation.authority}</span>}
                                           {citation.anchor && <span> · {citation.anchor}</span>}
                                           {citation.page_number && <span> · page {citation.page_number}</span>}
+                                          {citation.unavailable && <span> · Historical reference: source unavailable</span>}
                                         </div>
-                                        <CitationSnippet snippet={citation.snippet} />
+                                        <details onToggle={event => { if (event.currentTarget.open) trackWorkflow(workflowRef.current, 'evidence_opened'); }}><summary>Inspect supporting passage</summary><CitationSnippet snippet={citation.snippet} /></details>
                                         {citation.last_checked_at && <div className="citation-freshness">Last checked {new Date(citation.last_checked_at).toLocaleDateString('en-IN')} · tier {citation.source_tier}</div>}
                                       </li>
                                     ))}
@@ -1107,7 +1211,10 @@ function App() {
                                   Try again
                                 </button>
                               )}
-                              <p className="answer-disclaimer">{msg.evidenceStatus === 'verified' ? 'The answer is limited to the cited evidence, effective date, confirmed profile facts, and disclosed coverage.' : msg.evidenceStatus === 'general_guidance' ? 'This is general guidance. Verify current legal or tax specifics against an official source or qualified professional.' : 'This answer is not a verified legal or tax conclusion. Coverage limits and missing evidence are shown above.'}</p>
+                              <p className="answer-disclaimer">{msg.evidenceStatus === 'verified' ? 'Limited to the reviewed evidence and confirmed business facts.' : msg.answerMode === 'user_document_analysis' ? 'Private document evidence; current legal requirements need separate verification.' : 'General guidance. Verify legal and tax specifics before acting.'}</p>
+                              <ActionSuggestions actions={msg.suggestedActions} businesses={businesses} defaultBusinessId={activeBusinessId}
+                                onCreateBusiness={createMinimalBusiness} onSave={(action, changes) => saveSuggestedAction(msg, action, changes)}
+                                onOpenTask={task => { handleSelectBusiness(task.business_id, businesses.find(business => business.id === task.business_id)); setCurrentView('workflow'); }} />
                               {msg.evidenceStatus && (() => {
                                 const feedbackKey = msg.id || `${activeConvId || 'current'}:${idx}`;
                                 const feedbackStatus = feedbackState[feedbackKey];
@@ -1151,6 +1258,11 @@ function App() {
 
               {/* Input Area */}
               <div className="input-container">
+                {useDocumentContext && <details className="document-context-panel" open={sourcePickerOpen} onToggle={event => setSourcePickerOpen(event.currentTarget.open)}>
+                  <summary>{selectedDocumentIds.length} selected source{selectedDocumentIds.length === 1 ? '' : 's'} · review or change</summary>
+                  <div className="analysis-goals" aria-label="Analysis goal">{STARTER_PROMPTS.map(prompt => <button type="button" className="workflow-secondary" key={prompt.goal} aria-pressed={analysisGoal === prompt.goal} onClick={() => setAnalysisGoal(prompt.goal)}>{prompt.label}</button>)}</div>
+                  <DocumentPicker apiUrl={apiUrl} accessToken={session.access_token} businessId={activeBusinessId} selectedIds={selectedDocumentIds} onChange={setSelectedDocumentIds} refreshKey={sourceRevision} disabled={isTyping || isUploading} />
+                </details>}
                 <div className="composer-context">
                     <div className="composer-options" aria-label="Optional answer context">
                       <span className="composer-options-label">Include</span>
@@ -1171,7 +1283,7 @@ function App() {
                         aria-pressed={useDocumentContext}
                         disabled={isTyping || isUploading}
                         title="Use relevant uploaded documents for this question"
-                        onClick={() => setUseDocumentContext(current => !current)}
+                        onClick={() => { setSourcePickerOpen(true); setUseDocumentContext(current => !current); }}
                       >
                         <Paperclip size={14} aria-hidden="true" />
                         <span>Documents</span>
@@ -1250,7 +1362,7 @@ function App() {
           ) : currentView === 'upload' ? (
             <motion.div key="upload" className="panel-view" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
               <Suspense fallback={<PanelFallback />}>
-                <UploadDocuments session={session} apiUrl={apiUrl} businessId={activeBusinessId} />
+                <UploadDocuments session={session} apiUrl={apiUrl} businessId={activeBusinessId} onAnalyzeDocument={analyzeDocument} />
               </Suspense>
             </motion.div>
           ) : currentView === 'workflow' ? (
@@ -1264,6 +1376,7 @@ function App() {
                   onSelectBusiness={handleSelectBusiness}
                   onGoToBusinesses={() => setCurrentView('businesses')}
                   onComplianceProfileUpdated={handleComplianceProfileUpdated}
+                  onOpenConversation={handleSelectConversation}
                 />
               </Suspense>
             </motion.div>

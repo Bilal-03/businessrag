@@ -11,3 +11,5 @@ logs/
 /BizGuide-AI-*-Audit*.md
 /artifacts/portfolio-demo-raw/
 /artifacts/bizguide-ai-portfolio-demo.mp4
+/artifacts/bizguide-ai-portfolio-demo.webm
+/supabase/.temp/

@@ -33,6 +33,7 @@ export function documentHistoryEntry(document, fallback = {}) {
   const status = document?.status || fallback.status || 'processing';
   return {
     id: document?.id || fallback.id,
+    business_id: document?.business_id ?? fallback.business_id ?? null,
     name: document?.file_name || fallback.name || 'Document.pdf',
     size: document?.byte_size ? `${(document.byte_size / 1024).toFixed(1)} KB` : fallback.size || 'Size unavailable',
     date: document?.created_at

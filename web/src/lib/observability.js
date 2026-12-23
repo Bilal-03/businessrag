@@ -24,10 +24,22 @@ const ALLOWED_EVENTS = new Set([
   'workflow_task_created',
   'workflow_task_updated',
   'workflow_task_deleted',
+  'chat_retry',
+  'conversation_exported',
+  'compliance_profile_answered',
+  'workflow_reminder_created',
+  'analysis_started',
+  'supported_answer_received',
+  'evidence_opened',
+  'action_confirmed',
+  'action_save_failed',
+  'demo_started',
+  'demo_reset',
 ]);
 
 const SENSITIVE_KEY = /^(authorization|cookie|set-cookie|access[_-]?token|refresh[_-]?token|id[_-]?token|token|query|prompt|answer|content|file[_-]?name|filename|document|snippet|email|phone|password|secret)$/i;
 const SENSITIVE_TEXT = /(bearer\s+)[a-z0-9._~+/=-]+/gi;
+const ALLOWED_PROPERTIES = new Set(['view','mode','reason','source','status','size','duration','grounding','streamed','citation_count','suggestion_count','has_active_business','use_business_context','use_document_context','history_count','input_length','has_request_id','question_key','profile_version','error_name','workflow_id','traffic_type','goal','elapsed_ms']);
 
 let sentryInitialized = false;
 let posthogInitialized = false;
@@ -115,9 +127,11 @@ function flushPendingObservability() {
   }
 }
 
-function safeProperties(properties = {}) {
+export function safeProperties(properties = {}) {
   return Object.entries(properties).reduce((result, [key, value]) => {
-    if (SENSITIVE_KEY.test(key)) return result;
+    if (SENSITIVE_KEY.test(key) || !ALLOWED_PROPERTIES.has(key)) return result;
+    if (key === 'workflow_id' && (typeof value !== 'string' || !/^[0-9a-f-]{36}$/i.test(value))) return result;
+    if (key === 'traffic_type' && !['demo','internal_test','real_user'].includes(value)) return result;
     if (typeof value === 'string') result[key] = scrubText(value, 80);
     else if (typeof value === 'number' && Number.isFinite(value)) result[key] = value;
     else if (typeof value === 'boolean') result[key] = value;
@@ -182,6 +196,13 @@ export function initializeObservability() {
         capture_pageview: false,
         capture_pageleave: false,
         disable_session_recording: true,
+        // Keep CSP script-src strictly 'self' by blocking remote PostHog bundles.
+        disable_external_dependency_loading: true,
+        disable_surveys: true,
+        capture_dead_clicks: false,
+        capture_performance: false,
+        advanced_disable_flags: true,
+        disable_web_experiments: true,
         person_profiles: 'identified_only',
         respect_dnt: true,
         persistence: 'localStorage',
@@ -197,7 +218,8 @@ export function initializeObservability() {
 
 export function captureEvent(name, properties = {}) {
   if (!ALLOWED_EVENTS.has(name)) return;
-  const safe = safeProperties(properties);
+  const safe = safeProperties({ traffic_type: import.meta.env.MODE === 'e2e' ? 'internal_test' : 'real_user', ...properties });
+  if (import.meta.env.MODE === 'e2e') window.dispatchEvent(new CustomEvent('bizguide:analytics', { detail: { name, properties: safe } }));
   if (posthogInitialized && posthog) posthog.capture(name, safe);
   else if (import.meta.env.VITE_POSTHOG_KEY && pendingEvents.length < 50) pendingEvents.push({ name, properties: safe });
 }

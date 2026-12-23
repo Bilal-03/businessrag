@@ -192,6 +192,7 @@ function messageToRow(message, conversationId, ownerId, index) {
   const id = isUuid(message.id) ? message.id : newUuid();
   return {
     id,
+    turn_index: index,
     owner_id: ownerId,
     conversation_id: conversationId,
     role: message.role === 'ai' ? 'assistant' : message.role,
@@ -211,6 +212,10 @@ function messageToRow(message, conversationId, ownerId, index) {
       profile_version: message.profileVersion || null,
       escalation: message.escalation || null,
       official_citations: (message.citations || []).filter(citation => citation.source_kind === 'official'),
+      citations: message.citations || [],
+      suggested_actions: message.suggestedActions || [],
+      retry_query: message.retryQuery || null,
+      workflow: message.workflow || null,
     },
     client_message_id: message.clientMessageId || `${conversationId}:${index}:${message.role}`,
   };
@@ -227,6 +232,7 @@ function messageRowToUi(row, sourceMap) {
   return {
     id: row.id,
     clientMessageId: row.client_message_id,
+    turnIndex: row.turn_index,
     role: row.role === 'assistant' ? 'ai' : 'user',
     content: row.content,
     agentType: row.agent_type || 'General Agent',
@@ -242,7 +248,13 @@ function messageRowToUi(row, sourceMap) {
     effectiveDate: row.trust_metadata?.effective_date || null,
     profileVersion: row.trust_metadata?.profile_version || null,
     escalation: row.trust_metadata?.escalation || null,
-    citations: [...(row.trust_metadata?.official_citations || []), ...citations],
+    suggestedActions: row.trust_metadata?.suggested_actions || [],
+    retryQuery: row.trust_metadata?.retry_query || null,
+    workflow: row.trust_metadata?.workflow || null,
+    citations: (row.trust_metadata?.citations || [...(row.trust_metadata?.official_citations || []), ...citations]).map(citation => ({
+      ...citation,
+      unavailable: citation.source_kind !== 'official' && !(sourceMap.get(row.id) || []).some(source => source.document_id === citation.document_id && source.document_status === 'indexed'),
+    })),
   };
 }
 
@@ -256,17 +268,18 @@ export async function listConversations() {
   if (!conversations?.length) return [];
 
   const ids = conversations.map(conversation => conversation.id);
-  const [{ data: messages, error: messageError }, { data: sources, error: sourceError }] = await Promise.all([
-    supabase.from('messages').select('*').in('conversation_id', ids).order('created_at', { ascending: true }),
-    supabase.from('message_sources').select('*, documents(file_name)').in('message_id', ids),
-  ]);
+  const { data: messages, error: messageError } = await supabase.from('messages').select('*').in('conversation_id', ids).order('turn_index', { ascending: true }).order('created_at', { ascending: true });
   if (messageError) throwPersistenceError(messageError, 'Conversation messages are unavailable.');
+  const messageIds = (messages || []).map(message => message.id);
+  const { data: sources, error: sourceError } = messageIds.length
+    ? await supabase.from('message_sources').select('*, documents(file_name,status)').in('message_id', messageIds)
+    : { data: [], error: null };
   // A source read failure should not hide an otherwise usable conversation.
   if (sourceError) console.warn('Conversation citations are temporarily unavailable.', sourceError);
   const sourceMap = new Map();
   (sources || []).forEach(source => {
     const list = sourceMap.get(source.message_id) || [];
-    list.push({ ...source, file_name: source.documents?.file_name || null });
+    list.push({ ...source, file_name: source.documents?.file_name || null, document_status: source.documents?.status });
     sourceMap.set(source.message_id, list);
   });
   return conversations.map(conversation => ({
@@ -278,7 +291,33 @@ export async function listConversations() {
   }));
 }
 
-export async function saveConversation(conversation, ownerId) {
+// Serialize immutable snapshots per owner/conversation. A failed save does not
+// poison the queue, and later snapshots never delete earlier successful turns.
+const conversationSaves = new Map();
+
+export function saveConversation(conversation, ownerId) {
+  const snapshot = structuredClone(conversation);
+  if (!isUuid(snapshot.id)) snapshot.id = newUuid();
+  const key = `${ownerId}:${snapshot.id}`;
+  const previous = conversationSaves.get(key) || Promise.resolve();
+  const pending = previous.catch(() => {}).then(() => writeConversation(snapshot, ownerId));
+  conversationSaves.set(key, pending);
+  pending.finally(() => {
+    if (conversationSaves.get(key) === pending) conversationSaves.delete(key);
+  }).catch(() => {});
+  return pending;
+}
+
+async function stableId(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  const bytes = new Uint8Array(digest).slice(0, 16);
+  bytes[6] = (bytes[6] & 15) | 80;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+async function writeConversation(conversation, ownerId) {
   const conversationId = isUuid(conversation.id) ? conversation.id : newUuid();
   const businessId = isUuid(conversation.businessId) ? conversation.businessId : null;
   const title = String(conversation.title || 'New conversation').trim().slice(0, 200) || 'New conversation';
@@ -290,32 +329,32 @@ export async function saveConversation(conversation, ownerId) {
   }, { onConflict: 'id' });
   if (conversationError) throwPersistenceError(conversationError, 'The conversation could not be saved.');
 
-  const rows = (conversation.messages || [])
-    .map((message, index) => messageToRow(message, conversationId, ownerId, index))
-    .filter(message => message.content);
-  const { error: clearMessageError } = await supabase.from('messages').delete().eq('conversation_id', conversationId);
-  if (clearMessageError) throwPersistenceError(clearMessageError, 'The conversation messages could not be replaced.');
-  if (rows.length) {
-    let { data: insertedMessages, error: messageError } = await supabase.from('messages').insert(rows).select('*');
-    if (messageError) {
-      const legacyRows = rows.map(row => ({
-        id: row.id,
-        owner_id: row.owner_id,
-        conversation_id: row.conversation_id,
-        role: row.role,
-        content: row.content,
-        agent_type: row.agent_type,
-        grounding: row.grounding,
-        client_message_id: row.client_message_id,
-      }));
-      const fallback = await supabase.from('messages').insert(legacyRows).select('*');
-      insertedMessages = fallback.data;
-      messageError = fallback.error;
+  const rows = await Promise.all((conversation.messages || []).map(async (message, index) => {
+    const row = messageToRow(message, conversationId, ownerId, index);
+    if (!isUuid(message.id)) row.id = await stableId(`${ownerId}:${row.client_message_id}`);
+    return row;
+  }));
+  const nonemptyRows = rows.filter(message => message.content);
+  if (nonemptyRows.length) {
+    let { error: messageError } = await supabase.from('messages').upsert(nonemptyRows, { onConflict: 'id' }).select('*');
+    if (messageError && (messageError.code === '23505' || String(messageError.message || '').includes('client_message_id'))) {
+      // Align with any existing row sharing (conversation_id, client_message_id)
+      // so retries never fail on unique constraint conflicts when client IDs differ.
+      const { data: existingMessages } = await supabase
+        .from('messages')
+        .select('id,client_message_id')
+        .eq('conversation_id', conversationId);
+      const idByClientKey = new Map((existingMessages || []).map(item => [item.client_message_id, item.id]));
+      nonemptyRows.forEach(row => {
+        const existingId = idByClientKey.get(row.client_message_id);
+        if (existingId) row.id = existingId;
+      });
+      ({ error: messageError } = await supabase.from('messages').upsert(nonemptyRows, { onConflict: 'id' }).select('*'));
     }
     if (messageError) throwPersistenceError(messageError, 'The conversation messages could not be saved.');
     const sourceRows = [];
     (conversation.messages || []).forEach((message, index) => {
-      const inserted = (insertedMessages || []).find(row => row.client_message_id === `${conversationId}:${index}:${message.role}`);
+      const inserted = rows[index];
       if (!inserted || !Array.isArray(message.citations)) return;
       message.citations.forEach(citation => {
         if (!isUuid(citation.document_id) || !citation.snippet) return;
@@ -330,8 +369,9 @@ export async function saveConversation(conversation, ownerId) {
       });
     });
     if (sourceRows.length) {
-      const { error: sourceError } = await supabase.from('message_sources').insert(sourceRows);
-      if (sourceError) console.warn('Conversation source citations could not be persisted.', sourceError);
+      const identifiedSources = await Promise.all(sourceRows.map(async source => ({ ...source, id: await stableId(`${source.message_id}:${source.document_id}:${source.page_number}:${source.snippet}`) })));
+      const { error: sourceError } = await supabase.from('message_sources').upsert(identifiedSources, { onConflict: 'id' });
+      if (sourceError) throwPersistenceError(sourceError, 'Conversation evidence could not be saved. Please retry.');
     }
   }
   return { ...conversation, id: conversationId, businessId };

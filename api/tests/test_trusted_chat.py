@@ -70,6 +70,10 @@ def test_selected_business_context_is_sent_to_generation_even_without_reviewed_c
 
 
 def test_selected_documents_are_sent_to_generation(monkeypatch):
+    async def inventory(self, method, table, **kwargs):
+        assert table == 'documents'
+        return [{'id':'doc-1','status':'indexed','business_id':None}]
+    monkeypatch.setattr(SupabaseRestClient, 'request', inventory)
     source = RetrievedSource(content="The uploaded handbook describes the onboarding process.", document_id="doc-1", file_name="handbook.pdf", page_number=2, score=0.91)
     captured = {}
 

@@ -1,7 +1,8 @@
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from uuid import UUID
 
 
 class ConversationMessage(BaseModel):
@@ -23,8 +24,49 @@ class ChatRequest(BaseModel):
     business_id: str | None = Field(default=None, max_length=120)
     use_business_context: bool = False
     use_document_context: bool = False
+    document_ids: list[str] | None = Field(default=None, max_length=10)
+    analysis_goal: Literal['understand', 'next_steps'] | None = None
     as_of: date | None = None
     history: list[ConversationMessage] = Field(default_factory=list, max_length=20)
+
+    @field_validator('document_ids')
+    @classmethod
+    def validate_documents(cls, value):
+        return list(dict.fromkeys(str(UUID(item)) for item in value)) if value is not None else None
+
+    @model_validator(mode='after')
+    def validate_selection(self):
+        if self.document_ids and not self.use_document_context:
+            raise ValueError('Enable document context when selecting documents.')
+        if self.analysis_goal and (not self.use_document_context or not self.document_ids):
+            raise ValueError('Document analysis requires an explicit document selection.')
+        return self
+
+
+class SuggestedAction(BaseModel):
+    id: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=240)
+    rationale: str = Field(min_length=1, max_length=1200)
+    citation_refs: list[str] = Field(min_length=1, max_length=8)
+
+
+class DocumentFinding(BaseModel):
+    text: str = Field(min_length=1, max_length=1200)
+    source_number: int = Field(ge=1)
+    quote: str = Field(min_length=8, max_length=600)
+
+
+class DocumentActionDraft(BaseModel):
+    title: str = Field(min_length=1, max_length=240)
+    rationale: str = Field(min_length=1, max_length=1200)
+    source_number: int = Field(ge=1)
+    quote: str = Field(min_length=8, max_length=600)
+
+
+class DocumentAnalysis(BaseModel):
+    findings: list[DocumentFinding] = Field(default_factory=list, max_length=5)
+    actions: list[DocumentActionDraft] = Field(default_factory=list, max_length=5)
+    missing_inputs: list[str] = Field(default_factory=list, max_length=8)
 
 
 class SourceCitation(BaseModel):
@@ -82,6 +124,7 @@ class ChatResponse(BaseModel):
     ]
     evidence_status: Literal["verified", "partially_supported", "general_guidance", "cannot_verify"]
     claims: list[VerifiedClaim] = Field(default_factory=list, max_length=20)
+    suggested_actions: list[SuggestedAction] = Field(default_factory=list, max_length=5)
     citations: list[SourceCitation] = Field(default_factory=list, max_length=20)
     context_used: list[Literal["business", "documents"]] = Field(default_factory=list, max_length=2)
     assumptions: list[str] = Field(default_factory=list, max_length=20)

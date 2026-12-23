@@ -24,7 +24,7 @@ test('new question opens a clean chat while keeping recent conversations in the 
   await page.getByRole('button', { name: 'New question', exact: true }).first().click();
 
   await expect(page.getByRole('heading', { name: 'New question' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'What would you like to verify?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'From a document to a clear next step' })).toBeVisible();
   await page.waitForTimeout(400);
   const chatHeaderBox = await page.locator('.chat-workspace-header').boundingBox();
   const emptyMarkBox = await page.locator('.chat-empty-mark').boundingBox();
@@ -36,7 +36,7 @@ test('new question opens a clean chat while keeping recent conversations in the 
   const recentConversationBox = await recentConversation.boundingBox();
   expect(recentConversationBox).not.toBeNull();
   expect(recentConversationBox.y + recentConversationBox.height).toBeLessThanOrEqual((page.viewportSize()?.height || 0) + 1);
-  await expect(page.locator('.chat-starter-prompt')).toHaveCount(3);
+  await expect(page.locator('.chat-starter-prompt')).toHaveCount(2);
 });
 
 test('new question resets the chat scroll position after an existing conversation', async ({ page }) => {
@@ -50,7 +50,7 @@ test('new question resets the chat scroll position after an existing conversatio
 
   await page.locator('.workspace-header-new').click();
   await expect(page.getByRole('heading', { name: 'New question' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'What would you like to verify?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'From a document to a clear next step' })).toBeVisible();
   const chatHeaderBox = await page.locator('.chat-workspace-header').boundingBox();
   const emptyMarkBox = await page.locator('.chat-empty-mark').boundingBox();
   expect(chatHeaderBox).not.toBeNull();

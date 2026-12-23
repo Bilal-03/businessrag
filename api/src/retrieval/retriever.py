@@ -32,9 +32,12 @@ def retrieve_sources(
     user_id: Optional[str] = None,
     business_id: Optional[str] = None,
     k: int = 4,
+    document_ids: list[str] | None = None,
 ) -> List[RetrievedSource]:
     """Retrieve user-scoped chunks while preserving source metadata."""
     if not user_id:
+        return []
+    if document_ids == []:
         return []
 
     try:
@@ -42,6 +45,8 @@ def retrieve_sources(
         metadata_filter = {"session_id": {"$eq": user_id}}
         if business_id:
             metadata_filter["business_id"] = {"$eq": business_id}
+        if document_ids is not None:
+            metadata_filter['document_id'] = {'$in': document_ids}
         try:
             results = vs.similarity_search_with_score(
                 query,
@@ -54,6 +59,8 @@ def retrieve_sources(
         sources: list[RetrievedSource] = []
         for doc, score in results:
             metadata = doc.metadata or {}
+            if document_ids is not None and str(metadata.get('document_id')) not in document_ids:
+                continue
             content = (doc.page_content or "").strip()
             if not content:
                 continue

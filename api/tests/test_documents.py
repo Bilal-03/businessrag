@@ -165,3 +165,18 @@ def test_document_status_returns_document_and_job_progress(monkeypatch):
     assert response.status_code == 200
     assert response.json()["document"]["processing_progress"] == 45
     assert response.json()["job"]["processing_stage"] == "chunking"
+
+
+def test_delete_missing_document_returns_404_not_500(monkeypatch):
+    class EmptyDatabase:
+        async def request(self, method, table, *, params=None, payload=None):
+            return []
+
+    monkeypatch.setattr(document_routes, "_storage", lambda request: EmptyDatabase())
+    response = client.delete(
+        "/api/documents/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Document not found."

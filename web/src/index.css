@@ -149,13 +149,13 @@ button {
 .skip-link {
   position: fixed;
   top: 12px;
-  left: 12px;
+  left: -10000px;
   z-index: 300;
   min-height: 44px;
   padding: 10px 14px;
   display: inline-flex;
   align-items: center;
-  transform: translateY(-160%);
+  transform: none;
   border-radius: var(--radius-md);
   background: var(--color-surface-1);
   color: var(--color-ink);
@@ -167,6 +167,7 @@ button {
 }
 
 .skip-link:focus-visible {
+  left: 12px;
   transform: translateY(0);
 }
 

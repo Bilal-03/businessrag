@@ -56,7 +56,7 @@ def obligation(
         "reviewed_at": "2026-01-01T00:00:00Z",
         "applicability_version": 2,
         "applicability_rule": rule or {"field": "industry_code", "op": "eq", "value": "other"},
-        "revalidate_by": "2026-11-01",
+        "revalidate_by": "2099-12-31",
         "kill_switch": False,
         "primary_claim_id": f"claim-{obligation_id}",
         "due_date_rule": None,
@@ -120,7 +120,7 @@ def plan_store(*, industry_code="technology_it", state_code="DL", profile=None, 
                 "id": row["primary_claim_id"], "obligation_id": row["id"],
                 "statement_en": row["description"], "support_excerpt": "Authoritative supporting passage.",
                 "source_passage_id": f"passage-{row['id']}", "lifecycle": "published", "current": True,
-                "kill_switch": False, "revalidate_by": "2026-11-01", "reviewer_roles": ["lawyer"], "approval_count": 1,
+                "kill_switch": False, "revalidate_by": "2099-12-31", "reviewer_roles": ["lawyer"], "approval_count": 1,
                 "required_reviewer_role": "lawyer", "required_approvals": 1, "claim_type": "procedure", "claim_value": True,
                 "applicability_version": row["applicability_version"], "applicability_rule": row["applicability_rule"],
             } for row in obligations if row.get("published") and row.get("review_status") == "published"]
@@ -356,3 +356,28 @@ def test_unhandled_workflow_failure_keeps_cors_header(monkeypatch):
     assert response.status_code == 500
     assert response.headers.get("access-control-allow-origin")
     assert response.json()["code"] == "internal_error"
+
+
+def test_invalid_uuid_on_tasks_endpoints_returns_422():
+    headers = auth_headers()
+    assert client.get("/api/workflow/tasks", params={"business_id": "not-a-uuid"}, headers=headers).status_code == 422
+    assert client.patch("/api/workflow/tasks/not-a-uuid", json={"title": "Updated"}, headers=headers).status_code == 422
+    assert client.delete("/api/workflow/tasks/not-a-uuid", headers=headers).status_code == 422
+
+
+def test_plan_skips_empty_source_version_in_filter(monkeypatch):
+    seen_filters = []
+    base_request = plan_store(rows=[obligation("fssai", rule={"field": "industry_code", "op": "eq", "value": "technology_it"})])
+
+    async def fake_request(self, method, table, *, params=None, payload=None):
+        if params and "id" in params:
+            seen_filters.append((table, params["id"]))
+        if table == "source_passages":
+            return []
+        return await base_request(self, method, table, params=params, payload=payload)
+
+    monkeypatch.setattr(supabase_rest.SupabaseRestClient, "request", fake_request)
+    response = client.get("/api/workflow/plan", params={"business_id": BUSINESS_ID, "as_of": "2026-08-12"}, headers=auth_headers())
+    assert response.status_code == 200
+    assert not any(flt == "in.()" for _, flt in seen_filters)
+    assert response.json()["obligations"] == []

@@ -221,7 +221,7 @@ export const SAVED_MESSAGES = [
 ];
 
 const JSON_HEADERS = {
-  'Access-Control-Allow-Origin': 'http://127.0.0.1:4173',
+  'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'apikey, authorization, content-type, x-client-info, prefer',
   'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
   'Access-Control-Expose-Headers': 'content-range, x-request-id',
@@ -251,13 +251,14 @@ function bodyFromRequest(request) {
   }
 }
 
-export async function installMocks(page, { authenticated = true, chatMode = 'stream', activeBusinessId = null, seedWorkspace = false } = {}) {
+export async function installMocks(page, { authenticated = true, chatMode = 'stream', activeBusinessId = null, seedWorkspace = false, withDocument = false } = {}) {
   const state = {
     tasks: [WORKFLOW_TASK],
     obligations: WORKFLOW_OBLIGATIONS,
-    documents: seedWorkspace ? [DOCUMENT] : [],
+    documents: seedWorkspace ? [DOCUMENT] : withDocument ? [{ ...DOCUMENT, business_id: activeBusinessId }] : [],
     conversations: seedWorkspace ? SAVED_CONVERSATIONS.map(conversation => ({ ...conversation })) : [],
     messages: seedWorkspace ? SAVED_MESSAGES.map(message => ({ ...message })) : [],
+    sources: [],
     nextTaskNumber: 1,
     complianceProfiles: COMPLIANCE_PROFILES.map(profile => ({ ...profile })),
   };
@@ -339,7 +340,9 @@ export async function installMocks(page, { authenticated = true, chatMode = 'str
         await fulfillJson(route, state.conversations);
         return;
       }
-      await fulfillJson(route, request.method() === 'DELETE' ? [] : [bodyFromRequest(request)]);
+      const body = bodyFromRequest(request);
+      if (request.method() !== 'DELETE') state.conversations = [body, ...state.conversations.filter(item => item.id !== body.id)];
+      await fulfillJson(route, request.method() === 'DELETE' ? [] : [body]);
       return;
     }
     if (table === 'messages') {
@@ -347,10 +350,27 @@ export async function installMocks(page, { authenticated = true, chatMode = 'str
         await fulfillJson(route, state.messages);
         return;
       }
+      if (request.method() === 'DELETE') state.messages = [];
+      else {
+        const body = bodyFromRequest(request);
+        const rows = Array.isArray(body) ? body : [body];
+        for (const row of rows) state.messages = [...state.messages.filter(item => item.id !== row.id), row].sort((a,b) => a.turn_index - b.turn_index);
+      }
       await fulfillJson(route, []);
       return;
     }
-    if (table === 'message_sources' || table === 'user_data') {
+    if (table === 'message_sources') {
+      if (request.method() === 'GET') {
+        const filter = url.searchParams.get('message_id') || '';
+        await fulfillJson(route, state.sources.filter(source => filter.includes(source.message_id)).map(source => ({ ...source, documents: { file_name: DOCUMENT.file_name, status: 'indexed' } })));
+      } else {
+        const rows = bodyFromRequest(request);
+        for (const row of rows) state.sources = [...state.sources.filter(source => source.id !== row.id), row];
+        await fulfillJson(route, []);
+      }
+      return;
+    }
+    if (table === 'user_data') {
       if (request.method() === 'GET') {
         await fulfillJson(route, []);
         return;
@@ -405,12 +425,14 @@ export async function installMocks(page, { authenticated = true, chatMode = 'str
           context_used: contextUsed,
           effective_date: '2026-08-16',
           citations: useDocumentContext ? [{
+            evidence_id: 'document:1', source_kind: 'user_document',
             document_id: DOCUMENT.id,
             file_name: DOCUMENT.file_name,
             page_number: 2,
             snippet: documentSnippet,
             score: 0.94,
           }] : [],
+          suggested_actions: chatMode === 'actions' ? [{ id: 'request-inputs', title: 'Request missing onboarding details', rationale: 'The selected brief needs a client approval contact.', citation_refs: ['document:1'] }] : [],
         })}\n\n`,
         'event: token\n',
         `data: ${JSON.stringify({ text: answer })}\n\n`,
@@ -442,7 +464,7 @@ export async function installMocks(page, { authenticated = true, chatMode = 'str
           ? '55555555-5555-4555-8555-555555555556'
           : DOCUMENT.id,
         file_name: 'uploaded-guide.pdf',
-        business_id: null,
+        business_id: request.postData()?.match(/name="business_id"\r\n\r\n([0-9a-f-]+)/)?.[1] || null,
       };
       state.documents.unshift(document);
       await fulfillJson(route, {
@@ -535,8 +557,11 @@ export async function installMocks(page, { authenticated = true, chatMode = 'str
     }
     if (path === '/api/workflow/tasks' && request.method() === 'POST') {
       const body = bodyFromRequest(request);
+      const existing = state.tasks.find(task => task.source_message_id === body.source_message_id && task.source_action_id === body.source_action_id && body.source_action_id);
+      if (existing) { await fulfillJson(route, { ...existing, already_exists: true }, 201); return; }
       const task = {
         ...body,
+        evidence_refs: state.messages.find(message => message.id === body.source_message_id)?.trust_metadata?.citations || [],
         id: `66666666-6666-4666-8666-66666666666${state.nextTaskNumber}`,
         status: body.status || 'todo',
         obligation_id: null,
@@ -582,8 +607,8 @@ export async function installMocks(page, { authenticated = true, chatMode = 'str
 }
 
 export async function openAuthenticatedApp(page, options = {}) {
-  await installMocks(page, { authenticated: true, ...options });
-  await page.goto('/');
+  await installMocks(page, { authenticated: true, withDocument: true, ...options });
+  await page.goto('/#workspace');
   await expect(page.getByRole('heading', { name: /Welcome back/ })).toBeVisible();
 }
 

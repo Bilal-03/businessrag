@@ -1,0 +1,224 @@
+.workflow-primary,
+.workflow-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 11px 17px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: none;
+}
+.workflow-primary {
+  background: #9f3f29;
+  border: 1px solid #9f3f29;
+  color: #fffaf3;
+}
+.workflow-primary:hover {
+  background: #7f321f;
+}
+.workflow-secondary {
+  background: #fffcf7;
+  border: 1px solid #c9bfb1;
+  color: #34382f;
+}
+.workflow-secondary:hover {
+  background: #eee5d9;
+}
+.workflow-primary:disabled,
+.workflow-secondary:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.workflow-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.action-suggestions {
+  margin-top: 22px;
+  border-top: 1px solid #d9d0c3;
+  padding-top: 22px;
+}
+.action-suggestions > h3 {
+  font-size: 18px;
+  color: #20231f;
+}
+.action-suggestions > p {
+  font-size: 14px;
+  color: #6b665e;
+  margin: 5px 0 15px;
+}
+.action-card {
+  border: 1px solid #cdd5c7;
+  border-radius: 12px;
+  background: #f5f7f0;
+  padding: 18px;
+  margin-top: 12px;
+}
+.action-card-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+.action-kind {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #43543c;
+  font-size: 10px;
+  font-weight: 750;
+}
+.action-card h4 {
+  margin: 8px 0;
+  font-size: 17px;
+  color: #20231f;
+}
+.action-card p {
+  color: #555d4e;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.action-card small {
+  display: block;
+  font-size: 12px;
+  color: #59634f;
+  margin: 8px 0 12px;
+}
+.action-editor {
+  margin-top: 16px;
+  display: grid;
+  gap: 12px;
+}
+.action-editor label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #34382f;
+}
+.action-editor input,
+.action-editor select {
+  font: inherit;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid #b8ac9e;
+  border-radius: 7px;
+  color: #20231f;
+  background: #fffcf7;
+}
+.action-editor .action-note {
+  font-size: 12px;
+}
+.action-saved {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: #395632;
+  font-size: 12px;
+}
+.workflow-inline-error {
+  color: #9a2d26 !important;
+  font-size: 14px;
+}
+.document-context-panel > summary { min-height:44px; padding:12px 4px; cursor:pointer; font-size:12px; color:#625c52; }
+.document-picker {
+  border: 1px solid #d9d0c3;
+  border-radius: 10px;
+  padding: 12px;
+  margin: 0 0 12px;
+  max-height: 240px;
+  overflow: auto;
+}
+.document-picker legend {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 0 5px;
+}
+.document-picker p {
+  font-size: 12px;
+  color: #625c52;
+  margin-bottom: 8px;
+}
+.document-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.document-choice input {
+  width: 18px;
+  height: 18px;
+  accent-color: #9f3f29;
+}
+.document-choice span {
+  overflow-wrap: anywhere;
+}
+.document-choice small {
+  margin-left: auto;
+  color: #3e5735;
+}
+.analysis-goals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.analysis-goals button[aria-pressed="true"] {
+  border-color: #9f3f29;
+  background: #f4e7df;
+  color: #7f321f;
+}
+.evidence-status {
+  color: #49523f !important;
+  background: #e4eadf !important;
+  border: 1px solid #b8c4ad !important;
+  font-weight: 650;
+}
+.answer-disclaimer {
+  color: #625c52 !important;
+  line-height: 1.5;
+}
+.dashboard-page {
+  display: flex;
+  flex-direction: column;
+}
+.dashboard-inventory-secondary {
+  order: 99;
+  margin-top: 24px;
+  opacity: 0.9;
+}
+.dashboard-next-actions {
+  margin: 0 0 22px;
+}
+.task-origin {
+  font-size: 12px;
+  color: #52634d;
+  margin: 8px 0;
+}
+.task-origin details {
+  margin: 8px 0;
+}
+.task-origin summary {
+  cursor: pointer;
+  min-height: 32px;
+}
+.task-origin p {
+  color: #625c52;
+  line-height: 1.7;
+  padding: 8px 0;
+}
+.workflow-primary:focus-visible,
+.workflow-secondary:focus-visible,
+.document-choice:focus-within {
+  outline: 3px solid #9f3f29;
+  outline-offset: 3px;
+}

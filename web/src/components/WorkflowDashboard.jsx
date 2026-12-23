@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Bell, CheckCircle2, ClipboardCheck, ExternalLink, Plus, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react';
 import { captureEvent, captureException } from '../lib/observability';
 
@@ -67,6 +67,7 @@ const WorkflowDashboard = ({
   onSelectBusiness,
   onGoToBusinesses,
   onComplianceProfileUpdated,
+  onOpenConversation,
 }) => {
   const [obligations, setObligations] = useState([]);
   const [tasks, setTasks] = useState([]);
@@ -95,56 +96,34 @@ const WorkflowDashboard = ({
     'Content-Type': 'application/json',
   }), [session]);
 
+  const loadSequence = useRef(0);
   const loadWorkflow = useCallback(async () => {
-    if (!session) return;
-    setLoading(true);
-    setError('');
-    setObligations([]);
-    setQuestions([]);
-    setCoverage(null);
-    try {
-      let nextObligations = [];
-      if (activeBusinessId) {
-        const planResponse = await fetch(`${apiUrl}/api/workflow/plan?business_id=${encodeURIComponent(activeBusinessId)}`, { headers });
-        const plan = await parseResponse(planResponse);
-        nextObligations = Array.isArray(plan.obligations) ? plan.obligations.filter(obligation => isCurrentReviewedObligation(obligation)) : [];
-        const nextQuestions = Array.isArray(plan.questions) ? plan.questions : [];
-        setQuestions(nextQuestions);
-        setCoverage(plan.coverage || null);
-        setProfileVersion(plan.profile_version || null);
-        setSourceStatus(nextObligations.length > 0 ? 'ready' : nextQuestions.length > 0 ? 'partial' : 'empty');
-      } else {
-        setSourceStatus('needs_business');
-      }
-      setObligations(Array.isArray(nextObligations) ? nextObligations : []);
+    const sequence = ++loadSequence.current;
+    if (!session?.access_token) return;
+    setLoading(true); setError(''); setTasks([]); setReminders([]);
+    setObligations([]); setQuestions([]); setCoverage(null);
+    if (!activeBusinessId) { setSourceStatus('needs_business'); setLoading(false); return; }
+    const query = `business_id=${encodeURIComponent(activeBusinessId)}`;
+    const [planResult, tasksResult, remindersResult] = await Promise.allSettled([
+      fetch(`${apiUrl}/api/workflow/plan?${query}`, { headers }).then(parseResponse),
+      fetch(`${apiUrl}/api/workflow/tasks?${query}`, { headers }).then(parseResponse),
+      fetch(`${apiUrl}/api/workflow/reminders?${query}`, { headers }).then(parseResponse),
+    ]);
+    if (sequence !== loadSequence.current) return;
+    if (planResult.status === 'fulfilled') {
+      const plan = planResult.value;
+      const next = Array.isArray(plan.obligations) ? plan.obligations.filter(item => isCurrentReviewedObligation(item)) : [];
+      const nextQuestions = Array.isArray(plan.questions) ? plan.questions : [];
+      setObligations(next); setQuestions(nextQuestions); setCoverage(plan.coverage || null); setProfileVersion(plan.profile_version || null);
+      setSourceStatus(next.length ? 'ready' : nextQuestions.length ? 'partial' : 'empty');
+    } else setSourceStatus(planResult.reason?.status === 503 ? 'unavailable' : 'error');
+    if (tasksResult.status === 'fulfilled' && Array.isArray(tasksResult.value)) setTasks(tasksResult.value);
+    else setError('Planning tasks could not be loaded. Refresh to retry.');
+    if (remindersResult.status === 'fulfilled' && Array.isArray(remindersResult.value)) setReminders(remindersResult.value);
+    setLoading(false);
+  }, [activeBusinessId, apiUrl, headers, session?.access_token]);
 
-      if (activeBusinessId) {
-        const tasksResponse = await fetch(`${apiUrl}/api/workflow/tasks?business_id=${encodeURIComponent(activeBusinessId)}`, { headers });
-        const nextTasks = await parseResponse(tasksResponse);
-        setTasks(Array.isArray(nextTasks) ? nextTasks : []);
-        try {
-          const remindersResponse = await fetch(`${apiUrl}/api/workflow/reminders?business_id=${encodeURIComponent(activeBusinessId)}`, { headers });
-          const nextReminders = await parseResponse(remindersResponse);
-          setReminders(Array.isArray(nextReminders) ? nextReminders : []);
-        } catch {
-          // Reminder migrations may trail the API during a rolling deploy.
-          setReminders([]);
-        }
-      } else {
-        setTasks([]);
-        setReminders([]);
-      }
-    } catch (requestError) {
-      setError(requestError.message || 'Compliance Plan data is unavailable.');
-      setSourceStatus(requestError.status === 503 ? 'unavailable' : 'error');
-      setObligations([]);
-      setTasks([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeBusinessId, apiUrl, headers, session]);
-
-  useEffect(() => { loadWorkflow(); }, [loadWorkflow]);
+  useEffect(() => { loadWorkflow(); return () => { loadSequence.current += 1; }; }, [loadWorkflow]);
 
   useEffect(() => {
     setAnswerDrafts(Object.fromEntries(questions.map(question => [question.key, question.current_value])));
@@ -585,13 +564,13 @@ const WorkflowDashboard = ({
             </div>
             <form className="workflow-task-form glass-panel" onSubmit={createTask}>
               <label className="sr-only" htmlFor="new-workflow-task">Task title</label>
-              <input id="new-workflow-task" className="form-input" value={newTaskTitle} onChange={event => setNewTaskTitle(event.target.value)} placeholder="Add a planning task" maxLength={240} disabled={sourceStatus === 'unavailable' || saving} />
+              <input id="new-workflow-task" className="form-input" value={newTaskTitle} onChange={event => setNewTaskTitle(event.target.value)} placeholder="Add a planning task" maxLength={240} disabled={saving} />
               <label className="sr-only" htmlFor="new-workflow-due-date">Due date</label>
-              <input id="new-workflow-due-date" className="form-input task-date-input" type="date" value={newTaskDueDate} onChange={event => setNewTaskDueDate(event.target.value)} disabled={sourceStatus === 'unavailable' || saving} />
+              <input id="new-workflow-due-date" className="form-input task-date-input" type="date" value={newTaskDueDate} onChange={event => setNewTaskDueDate(event.target.value)} disabled={saving} />
               <select className="form-input" aria-label="Task recurrence" value={newTaskRecurrence} onChange={event => setNewTaskRecurrence(event.target.value)} disabled={saving}>
                 <option value="">Does not repeat</option><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option>
               </select>
-              <button type="submit" className="btn-primary" disabled={sourceStatus === 'unavailable' || saving || !newTaskTitle.trim()}><Plus size={16} /> Add task</button>
+              <button type="submit" className="btn-primary" disabled={saving || !newTaskTitle.trim()}><Plus size={16} /> Add task</button>
             </form>
             {tasks.length === 0 ? (
               <div className="workflow-task-empty"><CheckCircle2 size={18} /> No planning tasks yet.</div>
@@ -601,6 +580,18 @@ const WorkflowDashboard = ({
                   <div className={`workflow-task-row glass-panel status-${task.status}`} key={task.id}>
                     <div className="workflow-task-main">
                       <div className="workflow-task-title">{task.title}</div>
+                      {task.source_action_id && <div className="task-origin"><span>Document-based action · user confirmed</span>
+                        {task.source_message_id && onOpenConversation && <button type="button" className="btn-ghost" onClick={async () => {
+                          try {
+                            const { listConversations } = await import('../lib/corePersistence');
+                            const conversations = await listConversations();
+                            const conversation = conversations.find(item => item.messages.some(message => message.id === task.source_message_id));
+                            if (conversation) onOpenConversation(conversation.id);
+                            else setError('The original conversation is unavailable. Retained evidence is shown below.');
+                          } catch { setError('The original conversation could not be loaded.'); }
+                        }}>Open original answer</button>}
+                        {task.evidence_refs?.map(citation => <details key={citation.evidence_id}><summary>Original evidence · {citation.file_name || 'Document'}{citation.page_number ? ` · page ${citation.page_number}` : ''}</summary><p>{citation.snippet}</p></details>)}
+                      </div>}
                       <div className="workflow-task-meta">{formatDate(task.due_date)}</div>
                     </div>
                     <select className="form-input task-status-select" aria-label={`Status for ${task.title}`} value={task.status} onChange={event => updateTask(task.id, { status: event.target.value })}>

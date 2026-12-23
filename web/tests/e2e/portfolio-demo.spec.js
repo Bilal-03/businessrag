@@ -126,7 +126,7 @@ test('records the standard-user BizGuide AI portfolio walkthrough', async ({ pag
 
   await showCaption(page, 'Ask with business + document context');
   await page.getByRole('button', { name: 'Ask BizGuide', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'What would you like to verify?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'From a document to a clear next step' })).toBeVisible();
   const businessToggle = page.getByRole('button', { name: 'Business', exact: true });
   const documentsToggle = page.getByRole('button', { name: 'Documents', exact: true });
   await businessToggle.click();

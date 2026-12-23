@@ -385,13 +385,14 @@ async def _build_plan(client: SupabaseRestClient, business_id: str, effective_da
         if passage_ids:
             passage_rows = await client.request("GET", "source_passages", params={"select": "id,source_version_id,anchor,page_number,passage_text", "id": f"in.({','.join(passage_ids)})"})
             verified_passages = {row["id"]: row for row in passage_rows}
-            version_ids = [row["source_version_id"] for row in passage_rows]
-            version_rows = await client.request("GET", "source_versions", params={"select": "id,source_document_id,version_label,last_checked_at,content_hash,fetch_status,review_status,effective_from,effective_to", "id": f"in.({','.join(version_ids)})"})
-            verified_versions = {row["id"]: row for row in version_rows}
-            document_ids = [row["source_document_id"] for row in version_rows]
-            if document_ids:
-                document_rows = await client.request("GET", "source_documents", params={"select": "id,canonical_url,source_tier,authority_name,title,active", "id": f"in.({','.join(document_ids)})"})
-                verified_documents = {row["id"]: row for row in document_rows}
+            version_ids = sorted({row["source_version_id"] for row in passage_rows if row.get("source_version_id")})
+            if version_ids:
+                version_rows = await client.request("GET", "source_versions", params={"select": "id,source_document_id,version_label,last_checked_at,content_hash,fetch_status,review_status,effective_from,effective_to", "id": f"in.({','.join(version_ids)})"})
+                verified_versions = {row["id"]: row for row in version_rows}
+                document_ids = sorted({row["source_document_id"] for row in version_rows if row.get("source_document_id")})
+                if document_ids:
+                    document_rows = await client.request("GET", "source_documents", params={"select": "id,canonical_url,source_tier,authority_name,title,active", "id": f"in.({','.join(document_ids)})"})
+                    verified_documents = {row["id"]: row for row in document_rows}
     context = _profile_context(business, profile)
     coverage_rows = await client.request(
         "GET",
@@ -711,7 +712,7 @@ async def list_tasks(
     business_id: str = Query(..., min_length=1, max_length=120),
     _user_id: str = Depends(get_current_user),
 ):
-    business_id = _safe_identifier(business_id)
+    business_id = _uuid_identifier(business_id)
     try:
         return await _list_task_rows(_client(request), business_id)
     except SupabaseRestError as exc:
@@ -729,7 +730,44 @@ async def create_task(
     if body.status == "done":
         payload["completed_at"] = datetime.now(timezone.utc).isoformat()
     try:
-        rows = await _client(request).request("POST", "tasks", payload=payload)
+        client = _client(request)
+        if bool(body.source_message_id) != bool(body.source_action_id):
+            raise HTTPException(status_code=422, detail='An action requires its originating answer and suggestion.')
+        if body.source_message_id:
+            await _load_business(client, _uuid_identifier(body.business_id))
+            message_id = _uuid_identifier(body.source_message_id)
+            existing_params = {'source_message_id': f'eq.{message_id}', 'source_action_id': f'eq.{body.source_action_id}', 'owner_id': f'eq.{user_id}'}
+            existing = await client.request('GET', 'tasks', params=existing_params)
+            if existing:
+                return TaskRead.model_validate({**existing[0], 'already_exists': True})
+            messages = await client.request('GET', 'messages', params={'id': f'eq.{message_id}', 'role': 'eq.assistant', 'select': 'id,conversation_id,trust_metadata'})
+            if not messages:
+                raise HTTPException(status_code=404, detail='The originating answer is unavailable. Save the conversation and retry.')
+            metadata = messages[0].get('trust_metadata') or {}
+            action = next((item for item in metadata.get('suggested_actions', []) if item.get('id') == body.source_action_id), None)
+            if not action:
+                raise HTTPException(status_code=422, detail='The suggestion does not belong to this answer.')
+            citations = metadata.get('citations', [])
+            refs = [item for item in citations if item.get('evidence_id') in action.get('citation_refs', []) and item.get('source_kind') == 'user_document']
+            if not refs or len(refs) != len(set(action.get('citation_refs', []))):
+                raise HTTPException(status_code=422, detail='This suggestion has no complete document evidence.')
+            document_ids = sorted({str(item['document_id']) for item in refs})
+            documents = await client.request('GET', 'documents', params={'id': f"in.({','.join(document_ids)})", 'select': 'id,business_id,status', 'status': 'eq.indexed'})
+            valid_ids = {row['id'] for row in documents if row.get('status') == 'indexed' and row.get('business_id') in (None, body.business_id)}
+            if valid_ids != set(document_ids):
+                raise HTTPException(status_code=409, detail='Supporting documents are unavailable in this business. Refresh and review the evidence.')
+            if body.obligation_id:
+                raise HTTPException(status_code=422, detail='Document suggestions are planning tasks, not reviewed obligations.')
+            payload['evidence_refs'] = refs
+        try:
+            rows = await client.request("POST", "tasks", payload=payload)
+        except SupabaseRestError as conflict:
+            if conflict.status_code != 409 or not body.source_message_id:
+                raise
+            rows = await client.request('GET', 'tasks', params=existing_params)
+            if not rows:
+                raise
+            rows[0]['already_exists'] = True
     except SupabaseRestError as exc:
         raise _storage_error(exc, "create_task") from exc
     if not rows:
@@ -744,7 +782,7 @@ async def update_task(
     body: TaskUpdate,
     _user_id: str = Depends(get_current_user),
 ):
-    task_id = _safe_identifier(task_id)
+    task_id = _uuid_identifier(task_id)
     payload = body.model_dump(mode="json", exclude_unset=True)
     if body.status == "done":
         payload["completed_at"] = datetime.now(timezone.utc).isoformat()
@@ -772,7 +810,7 @@ async def delete_task(
     task_id: str,
     _user_id: str = Depends(get_current_user),
 ):
-    task_id = _safe_identifier(task_id)
+    task_id = _uuid_identifier(task_id)
     try:
         await _client(request).request("DELETE", "tasks", params={"id": f"eq.{task_id}"})
     except SupabaseRestError as exc:
