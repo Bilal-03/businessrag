@@ -1,8 +1,12 @@
 import React from 'react';
 
-const Logo = ({ size = 40, showText = false, tone = 'light' }) => {
+const Logo = ({ size = 40, showText = false, tone = 'light', compact = false }) => {
   const source = showText
-    ? `/brand/bizguide-ai-logo-${tone === 'dark' ? 'dark' : 'light'}.svg`
+    ? tone === 'dark'
+      ? '/brand/bizguide-ai-logo-dark.svg'
+      : compact
+        ? '/brand/bizguide-ai-logo-light-compact.svg'
+        : '/brand/bizguide-ai-logo-light.svg'
     : tone === 'dark'
       ? '/brand/bizguide-ai-app-icon.svg'
       : '/brand/bizguide-ai-mark.svg';

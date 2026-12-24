@@ -5,7 +5,7 @@ export default function ProductCaseStudy() {
     <div className="public-site">
       <header className="public-header">
         <a href="#home" aria-label="BizGuide home">
-          <img src="/brand/bizguide-ai-logo-light.svg" alt="BizGuide AI" />
+          <img src="/brand/bizguide-ai-logo-light-compact.svg" alt="BizGuide AI" />
         </a>
         <a className="workflow-primary" href="#demo">
           Explore demo ↗

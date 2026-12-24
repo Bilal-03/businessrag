@@ -26,7 +26,7 @@ function PublicHeader() {
   return (
     <header className="public-header">
       <a href="#home" aria-label="BizGuide home">
-        <img src="/brand/bizguide-ai-logo-light.svg" alt="BizGuide AI" />
+        <img src="/brand/bizguide-ai-logo-light-compact.svg" alt="BizGuide AI" />
       </a>
       <nav aria-label="Site navigation">
         <a href="#case-study">Product story</a>

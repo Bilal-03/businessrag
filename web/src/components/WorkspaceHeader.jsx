@@ -32,7 +32,7 @@ function initials(session, profile) {
 const WorkspaceHeader = ({ currentView, activeBusinessProfile, session, profile, onNewChat }) => (
   <header className="workspace-header">
     <div className="workspace-header-brand">
-      <Logo size={34} showText tone="light" />
+      <Logo size={34} showText tone="light" compact />
       <span className="workspace-header-divider" aria-hidden="true" />
       <div className="workspace-header-page">
         <span className="workspace-header-eyebrow">{VIEW_LABELS[currentView] || 'BizGuide workspace'}</span>

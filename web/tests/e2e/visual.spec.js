@@ -25,7 +25,7 @@ test('authenticated dashboard workspace visual baseline', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /Welcome back/ })).toBeVisible();
   const sidebarLogo = page.locator('.sidebar-logo img[alt="BizGuide AI"]');
   if (await sidebarLogo.count()) {
-    await expect(sidebarLogo).toHaveAttribute('src', '/brand/bizguide-ai-logo-light.svg');
+    await expect(sidebarLogo).toHaveAttribute('src', '/brand/bizguide-ai-logo-light-compact.svg');
     await expect(sidebarLogo).toBeVisible();
   }
   await expect(page).toHaveScreenshot('dashboard-workspace.png', { fullPage: true });
