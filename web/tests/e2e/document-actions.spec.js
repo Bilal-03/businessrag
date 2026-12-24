@@ -35,8 +35,16 @@ test('a response finishing after navigation stays in its originating conversatio
 
 async function analyze(page) {
   await openAuthenticatedChat(page, { chatMode: "actions" });
+  const contextTrigger = page.locator(".mobile-context-trigger");
+  if (await contextTrigger.isVisible()) {
+    await contextTrigger.click();
+  }
   await page.getByRole("button", { name: "Documents", exact: true }).click();
   await page.getByRole("checkbox", { name: /employee-handbook.pdf/ }).check();
+  const closeContext = page.getByRole("button", { name: "Close context options" });
+  if (await closeContext.isVisible()) {
+    await closeContext.click();
+  }
   await page
     .getByLabel("Ask BizGuide a question")
     .fill("What needs confirming before kickoff?");
@@ -52,7 +60,8 @@ async function analyze(page) {
 test('mobile source selection collapses after analysis so the answer and action stay usable', async ({ page }) => {
   await page.setViewportSize({width:393,height:852});
   await analyze(page);
-  await expect(page.locator('.document-context-panel')).not.toHaveAttribute('open','');
+  await expect(page.locator('.mobile-context-popover')).toHaveCount(0);
+  await expect(page.locator('.document-context-panel')).toHaveCount(0);
   const chat = await page.locator('.chat-container').boundingBox();
   expect(chat.height).toBeGreaterThan(200);
   await page.getByRole('button',{name:'Review & save',exact:true}).click();

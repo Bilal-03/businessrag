@@ -2,7 +2,9 @@ import React, { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LayoutDashboard, Folder, UploadCloud, ClipboardCheck, Settings, Plus, MessageSquare, Trash2, Menu, X, LogOut, History } from 'lucide-react';
 import Logo from './Logo';
+import WorkspaceSwitcher from './WorkspaceSwitcher';
 import { formatConversationTitle } from '../lib/formatTitle';
+import { useIsMobile } from '../lib/useIsMobile';
 
 const NAV_ITEMS = [
   { id: 'dashboard',  label: 'Dashboard',            shortLabel: 'Home',     icon: LayoutDashboard },
@@ -27,9 +29,18 @@ const Sidebar = ({
   onToggleCollapse,
   session,
   onSignOut,
+  businesses = [],
+  activeBusinessId = null,
+  activeBusinessProfile,
+  onSelectBusiness,
+  onManageBusinesses,
+  hideBottomNav = false,
 }) => {
+  const isMobileViewport = useIsMobile();
   const navItems = NAV_ITEMS;
-  const recentConvos = (conversations || []).slice(0, 8);
+  const maxRecent = isMobileViewport ? 5 : 8;
+  const allConvos = conversations || [];
+  const recentConvos = allConvos.slice(0, maxRecent);
   const conversationActivationRef = useRef(false);
   const isMobile = () => window.matchMedia('(max-width: 767px)').matches;
   const navigate = (view) => {
@@ -60,6 +71,22 @@ const Sidebar = ({
                 <X size={18} />
               </button>
             </div>
+
+            {isMobileViewport && typeof onSelectBusiness === 'function' && (
+              <WorkspaceSwitcher
+                businesses={businesses}
+                activeBusinessId={activeBusinessId}
+                activeBusinessProfile={activeBusinessProfile}
+                onSelectBusiness={(businessId, business) => {
+                  onSelectBusiness(businessId, business);
+                }}
+                onManageBusinesses={() => {
+                  onManageBusinesses?.();
+                  if (!collapsed) onToggleCollapse();
+                }}
+                variant="drawer"
+              />
+            )}
 
             {/* New chat button */}
             <motion.button
@@ -131,11 +158,20 @@ const Sidebar = ({
                           title="Delete conversation"
                           aria-label={`Delete conversation ${formatConversationTitle(conv.title, 'Untitled')}`}
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={isMobileViewport ? 15 : 12} />
                         </button>
                       </motion.div>
                     ))}
                   </AnimatePresence>
+                  {isMobileViewport && allConvos.length > maxRecent && (
+                    <button
+                      type="button"
+                      className="sidebar-view-all-btn"
+                      onClick={() => navigate('history')}
+                    >
+                      View all history ({allConvos.length})
+                    </button>
+                  )}
                 </div>
                 )}
             </div>
@@ -174,7 +210,7 @@ const Sidebar = ({
       ) : (
         <>
           <button className="mobile-menu-button" onClick={onToggleCollapse} title="Open navigation" aria-label="Open navigation">
-            <Menu size={24} />
+            <Menu size={22} />
           </button>
 
         <div className="sidebar-icon-strip">
@@ -213,11 +249,16 @@ const Sidebar = ({
         </div>
         </>
       )}
-      <nav className={`mobile-bottom-nav ${!collapsed ? 'drawer-open' : ''}`} aria-label="Mobile navigation">
+      <nav
+        className={`mobile-bottom-nav ${!collapsed ? 'drawer-open' : ''} ${hideBottomNav ? 'is-hidden' : ''}`}
+        aria-label="Mobile navigation"
+        aria-hidden={hideBottomNav || !collapsed ? true : undefined}
+      >
         {MOBILE_NAV_ITEMS.map(item => (
           <button
             key={item.id}
             type="button"
+            tabIndex={hideBottomNav || !collapsed ? -1 : undefined}
             className={currentView === item.id ? 'active' : ''}
             onClick={() => navigate(item.id)}
             aria-current={currentView === item.id ? 'page' : undefined}

@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Download, Send, Paperclip, Building2, Flag, ThumbsUp } from 'lucide-react';
+import { Download, Send, Paperclip, Building2, Flag, ThumbsUp, SlidersHorizontal, X } from 'lucide-react';
 import Sidebar from './components/Sidebar';
 import WorkspaceHeader from './components/WorkspaceHeader';
 import WorkspaceDashboard from './components/WorkspaceDashboard';
@@ -11,6 +11,7 @@ import { startWorkflow, trackWorkflow } from './lib/workflowTelemetry';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { captureEvent, captureException, durationBucket, lengthBucket, sizeBucket } from './lib/observability';
 import { formatConversationTitle } from './lib/formatTitle';
+import { useIsMobile } from './lib/useIsMobile';
 import {
   deleteAllConversations,
   deleteBusiness,
@@ -23,6 +24,7 @@ import {
   saveConversation,
 } from './lib/corePersistence';
 import './App.css';
+import './components/WorkspaceMobile.css';
 
 const MyBusinesses = lazy(() => import('./components/MyBusinesses.jsx'));
 const UploadDocuments = lazy(() => import('./components/UploadDocuments.jsx'));
@@ -982,10 +984,27 @@ function App({ initialAuthMode = 'signin' } = {}) {
     await supabase.auth.signOut();
   };
 
+  const isMobile = useIsMobile();
+  const [composerFocused, setComposerFocused] = useState(false);
+  const [mobileContextOpen, setMobileContextOpen] = useState(false);
+  const blurTimeoutRef = useRef(null);
   const activeConversationTitle = formatConversationTitle(
     conversations.find(conversation => conversation.id === activeConvId)?.title || (messages.length ? generateTitle(messages[0]?.content) : 'New question'),
     'New question',
   );
+  const hideBottomNavOnMobile = isMobile && currentView === 'chat' && (messages.length > 0 || composerFocused);
+  const mobileContextLabel = (() => {
+    const parts = [];
+    if (useBusinessContext && activeBusinessProfile?.name) parts.push(activeBusinessProfile.name);
+    if (useDocumentContext) {
+      parts.push(selectedDocumentIds.length ? `${selectedDocumentIds.length} doc${selectedDocumentIds.length === 1 ? '' : 's'}` : 'Docs');
+    }
+    return parts.length ? `Context: ${parts.join(' · ')}` : 'Context: None';
+  })();
+
+  useEffect(() => () => {
+    if (blurTimeoutRef.current) window.clearTimeout(blurTimeoutRef.current);
+  }, []);
 
   if (isAuthLoading) {
     return <div className="app-container" style={{ alignItems: 'center', justifyContent: 'center', color: 'white' }}>Loading...</div>;
@@ -1021,6 +1040,12 @@ function App({ initialAuthMode = 'signin' } = {}) {
         onToggleCollapse={() => setSidebarCollapsed(prev => !prev)}
         session={session}
         onSignOut={handleSignOut}
+        businesses={businesses}
+        activeBusinessId={activeBusinessId}
+        activeBusinessProfile={activeBusinessProfile}
+        onSelectBusiness={handleSelectBusiness}
+        onManageBusinesses={() => setCurrentView('businesses')}
+        hideBottomNav={hideBottomNavOnMobile}
       />
 
       <main id="main-content" className="main-content" tabIndex="-1">
@@ -1034,6 +1059,8 @@ function App({ initialAuthMode = 'signin' } = {}) {
           session={session}
           profile={userProfile}
           onNewChat={handleNewChat}
+          canExportChat={currentView === 'chat' && messages.length > 0}
+          onExportConversation={handleExportConversation}
         />
         {persistenceMessage && (
           <div className={`persistence-banner ${persistenceStatus === 'unavailable' ? 'error' : 'notice'}`} role={persistenceStatus === 'unavailable' ? 'alert' : 'status'}>
@@ -1056,12 +1083,14 @@ function App({ initialAuthMode = 'signin' } = {}) {
                 onNewChat={handleNewChat}
                 activeBusinessId={activeBusinessId}
                 onAnalyzeDocument={analyzeDocument}
+                onSelectBusiness={handleSelectBusiness}
+                onManageBusinesses={() => setCurrentView('businesses')}
               />
             </motion.div>
           ) : currentView === 'chat' ? (
             <motion.div
               key="chat"
-              className="home-view"
+              className={`home-view ${hideBottomNavOnMobile ? 'bottom-nav-hidden' : ''}`}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -1253,38 +1282,100 @@ function App({ initialAuthMode = 'signin' } = {}) {
 
               {/* Input Area */}
               <div className="input-container">
-                {useDocumentContext && <details className="document-context-panel" open={sourcePickerOpen} onToggle={event => setSourcePickerOpen(event.currentTarget.open)}>
-                  <summary>{selectedDocumentIds.length} selected source{selectedDocumentIds.length === 1 ? '' : 's'} · review or change</summary>
-                  <div className="analysis-goals" aria-label="Analysis goal">{STARTER_PROMPTS.map(prompt => <button type="button" className="workflow-secondary" key={prompt.goal} aria-pressed={analysisGoal === prompt.goal} onClick={() => setAnalysisGoal(prompt.goal)}>{prompt.label}</button>)}</div>
-                  <DocumentPicker apiUrl={apiUrl} accessToken={session.access_token} businessId={activeBusinessId} selectedIds={selectedDocumentIds} onChange={setSelectedDocumentIds} refreshKey={sourceRevision} disabled={isTyping || isUploading} />
-                </details>}
-                <div className="composer-context">
-                    <div className="composer-options" aria-label="Optional answer context">
-                      <span className="composer-options-label">Include</span>
-                      <button
-                        type="button"
-                        className={`context-toggle ${useBusinessContext ? 'active' : ''}`}
-                        aria-pressed={useBusinessContext}
-                        disabled={!activeBusinessId || isTyping || isUploading}
-                        title={activeBusinessId ? 'Use the selected business profile for this question' : 'Select a business to enable business context'}
-                        onClick={() => setUseBusinessContext(current => !current)}
-                      >
-                        <Building2 size={14} aria-hidden="true" />
-                        <span>Business</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`context-toggle ${useDocumentContext ? 'active' : ''}`}
-                        aria-pressed={useDocumentContext}
-                        disabled={isTyping || isUploading}
-                        title="Use relevant uploaded documents for this question"
-                        onClick={() => { setSourcePickerOpen(true); setUseDocumentContext(current => !current); }}
-                      >
-                        <Paperclip size={14} aria-hidden="true" />
-                        <span>Documents</span>
-                      </button>
-                    </div>
+                {isMobile ? (
+                  <div className="mobile-context-bar">
+                    <button
+                      type="button"
+                      className={`mobile-context-trigger ${useBusinessContext || useDocumentContext ? 'is-active' : ''}`}
+                      aria-expanded={mobileContextOpen}
+                      aria-haspopup="dialog"
+                      onClick={() => setMobileContextOpen(open => !open)}
+                    >
+                      <SlidersHorizontal size={13} aria-hidden="true" />
+                      <span>{mobileContextLabel}</span>
+                    </button>
+                    {mobileContextOpen && (
+                      <div className="mobile-context-popover" role="dialog" aria-label="Answer context options">
+                        <div className="mobile-context-popover-header">
+                          <span>Include in answer</span>
+                          <button type="button" className="icon-btn" aria-label="Close context options" onClick={() => setMobileContextOpen(false)}>
+                            <X size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="composer-options" aria-label="Optional answer context">
+                          <button
+                            type="button"
+                            className={`context-toggle ${useBusinessContext ? 'active' : ''}`}
+                            aria-pressed={useBusinessContext}
+                            disabled={!activeBusinessId || isTyping || isUploading}
+                            title={activeBusinessId ? 'Use the selected business profile for this question' : 'Select a business to enable business context'}
+                            onClick={() => setUseBusinessContext(current => !current)}
+                          >
+                            <Building2 size={14} aria-hidden="true" />
+                            <span>Business</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`context-toggle ${useDocumentContext ? 'active' : ''}`}
+                            aria-pressed={useDocumentContext}
+                            disabled={isTyping || isUploading}
+                            onClick={() => setUseDocumentContext(current => !current)}
+                          >
+                            <Paperclip size={14} aria-hidden="true" />
+                            <span>Documents</span>
+                          </button>
+                        </div>
+                        {useDocumentContext && (
+                          <>
+                            <div className="analysis-goals" aria-label="Analysis goal">
+                              {STARTER_PROMPTS.map(prompt => (
+                                <button type="button" className="workflow-secondary" key={prompt.goal} aria-pressed={analysisGoal === prompt.goal} onClick={() => setAnalysisGoal(prompt.goal)}>
+                                  {prompt.label}
+                                </button>
+                              ))}
+                            </div>
+                            <DocumentPicker apiUrl={apiUrl} accessToken={session.access_token} businessId={activeBusinessId} selectedIds={selectedDocumentIds} onChange={setSelectedDocumentIds} refreshKey={sourceRevision} disabled={isTyping || isUploading} />
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
+                ) : (
+                  <>
+                    {useDocumentContext && <details className="document-context-panel" open={sourcePickerOpen} onToggle={event => setSourcePickerOpen(event.currentTarget.open)}>
+                      <summary>{selectedDocumentIds.length} selected source{selectedDocumentIds.length === 1 ? '' : 's'} · review or change</summary>
+                      <div className="analysis-goals" aria-label="Analysis goal">{STARTER_PROMPTS.map(prompt => <button type="button" className="workflow-secondary" key={prompt.goal} aria-pressed={analysisGoal === prompt.goal} onClick={() => setAnalysisGoal(prompt.goal)}>{prompt.label}</button>)}</div>
+                      <DocumentPicker apiUrl={apiUrl} accessToken={session.access_token} businessId={activeBusinessId} selectedIds={selectedDocumentIds} onChange={setSelectedDocumentIds} refreshKey={sourceRevision} disabled={isTyping || isUploading} />
+                    </details>}
+                    <div className="composer-context">
+                        <div className="composer-options" aria-label="Optional answer context">
+                          <span className="composer-options-label">Include</span>
+                          <button
+                            type="button"
+                            className={`context-toggle ${useBusinessContext ? 'active' : ''}`}
+                            aria-pressed={useBusinessContext}
+                            disabled={!activeBusinessId || isTyping || isUploading}
+                            title={activeBusinessId ? 'Use the selected business profile for this question' : 'Select a business to enable business context'}
+                            onClick={() => setUseBusinessContext(current => !current)}
+                          >
+                            <Building2 size={14} aria-hidden="true" />
+                            <span>Business</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`context-toggle ${useDocumentContext ? 'active' : ''}`}
+                            aria-pressed={useDocumentContext}
+                            disabled={isTyping || isUploading}
+                            title="Use relevant uploaded documents for this question"
+                            onClick={() => { setSourcePickerOpen(true); setUseDocumentContext(current => !current); }}
+                          >
+                            <Paperclip size={14} aria-hidden="true" />
+                            <span>Documents</span>
+                          </button>
+                        </div>
+                      </div>
+                  </>
+                )}
                 <div className="chat-input-wrapper">
                   <button
                     className="upload-button"
@@ -1310,9 +1401,17 @@ function App({ initialAuthMode = 'signin' } = {}) {
                     placeholder="Ask a question…"
                     value={input}
                     onChange={e => setInput(e.target.value)}
+                    onFocus={() => {
+                      if (blurTimeoutRef.current) window.clearTimeout(blurTimeoutRef.current);
+                      setComposerFocused(true);
+                    }}
+                    onBlur={() => {
+                      blurTimeoutRef.current = window.setTimeout(() => setComposerFocused(false), 180);
+                    }}
                     onKeyDown={e => {
                       if (e.key === 'Enter' && !e.shiftKey && input.trim() && !isTyping && !isUploading) {
                         e.preventDefault();
+                        setMobileContextOpen(false);
                         handleSend(input);
                       }
                     }}
@@ -1322,7 +1421,7 @@ function App({ initialAuthMode = 'signin' } = {}) {
                     whileHover={input.trim() && !isTyping && !isUploading ? { y: -1 } : {}}
                     whileTap={input.trim() && !isTyping && !isUploading ? { y: 0 } : {}}
                     className="send-button"
-                    onClick={() => handleSend(input)}
+                    onClick={() => { setMobileContextOpen(false); handleSend(input); }}
                     disabled={!input.trim() || isTyping || isUploading}
                     aria-label="Send message"
                   >

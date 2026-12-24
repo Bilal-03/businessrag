@@ -5,17 +5,22 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Circle,
   ClipboardCheck,
   Edit2,
   FileText,
   MessageSquare,
   Plus,
   RefreshCw,
+  SlidersHorizontal,
   Trash2,
   UploadCloud,
   X,
 } from 'lucide-react';
 import { captureEvent, captureException } from '../lib/observability';
+import { useIsMobile } from '../lib/useIsMobile';
 
 const TASK_STATUSES = [
   { value: 'todo', label: 'To do' },
@@ -124,6 +129,10 @@ const ActionPlan = ({
   const [editDraft, setEditDraft] = useState({ title: '', due_date: '' });
   const [taskDetails, setTaskDetails] = useState({});
   const [taskNote, setTaskNote] = useState({});
+  const isMobile = useIsMobile();
+  const [mobileAddOpen, setMobileAddOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [mobileExpandedTaskId, setMobileExpandedTaskId] = useState(null);
 
   const headers = useMemo(() => ({
     Authorization: `Bearer ${session?.access_token || ''}`,
@@ -224,6 +233,7 @@ const ActionPlan = ({
       setNewTaskTitle('');
       setNewTaskDueDate('');
       setNewTaskRecurrence('');
+      setMobileAddOpen(false);
     } catch (requestError) {
       setError(requestError.message || 'The action could not be created.');
     } finally {
@@ -361,6 +371,7 @@ const ActionPlan = ({
       setNewReminderTitle('');
       setNewReminderAt('');
       setNewReminderTaskId('');
+      setMobileAddOpen(false);
       captureEvent('workflow_reminder_created');
     } catch (requestError) {
       setError(requestError.message || 'The reminder could not be created.');
@@ -468,38 +479,59 @@ const ActionPlan = ({
   const selectedBusinessFilter = scopeBusinessId && businesses.some(business => business.id === scopeBusinessId)
     ? scopeBusinessId
     : '';
+  const activeFilterCount = (statusFilter !== 'active' ? 1 : 0) + (sourceFilter !== 'all' ? 1 : 0);
+  const activeScopeName = scopeBusinessId ? (businessNames.get(scopeBusinessId) || 'Selected business') : 'All businesses';
 
   return (
     <div className="panel-container workflow-container">
       <div className="panel-header">
         <div>
           <h2 className="panel-title">Action Plan</h2>
-          <p className="panel-subtitle">Manage confirmed next steps from your documents, track status, and set reminders.</p>
-        </div>
-        <div className="workflow-header-controls">
-          {businesses.length > 0 && (
-            <label className="workflow-business-field" htmlFor="workflow-business-select">
-              <span>Business workspace</span>
-              <select
-                id="workflow-business-select"
-                className="form-input workflow-business-select"
-                value={selectedBusinessFilter}
-                onChange={event => setScopeBusinessId(event.target.value)}
-                aria-label="Filter by business workspace"
-              >
-                <option value="">All businesses</option>
-                {businesses.map(business => (
-                  <option key={business.id} value={business.id}>
-                    {businessOptionLabels.get(business.id)}
-                  </option>
-                ))}
-              </select>
-            </label>
+          {isMobile ? (
+            businesses.length > 0 && (
+              <div className="mobile-action-scope-line">
+                <span>Showing: <strong>{activeScopeName}</strong></span>
+                {activeBusinessId && (
+                  <button
+                    type="button"
+                    className="mobile-action-scope-toggle"
+                    onClick={() => setScopeBusinessId(current => (current ? '' : activeBusinessId))}
+                  >
+                    {scopeBusinessId ? 'Show all' : 'Current only'}
+                  </button>
+                )}
+              </div>
+            )
+          ) : (
+            <p className="panel-subtitle">Manage confirmed next steps from your documents, track status, and set reminders.</p>
           )}
-          <button type="button" className="btn-ghost workflow-refresh" onClick={loadWorkflow} disabled={loading}>
-            <RefreshCw size={16} className={loading ? 'spin' : ''} aria-hidden="true" /> Refresh
-          </button>
         </div>
+        {!isMobile && (
+          <div className="workflow-header-controls">
+            {businesses.length > 0 && (
+              <label className="workflow-business-field" htmlFor="workflow-business-select">
+                <span>Business workspace</span>
+                <select
+                  id="workflow-business-select"
+                  className="form-input workflow-business-select"
+                  value={selectedBusinessFilter}
+                  onChange={event => setScopeBusinessId(event.target.value)}
+                  aria-label="Filter by business workspace"
+                >
+                  <option value="">All businesses</option>
+                  {businesses.map(business => (
+                    <option key={business.id} value={business.id}>
+                      {businessOptionLabels.get(business.id)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button type="button" className="btn-ghost workflow-refresh" onClick={loadWorkflow} disabled={loading}>
+              <RefreshCw size={16} className={loading ? 'spin' : ''} aria-hidden="true" /> Refresh
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -526,6 +558,440 @@ const ActionPlan = ({
             </button>
           </div>
         </div>
+      ) : isMobile ? (
+        <>
+          <div className="mobile-action-toolbar">
+            <div className="action-plan-tabs" role="tablist" aria-label="Action Plan sections">
+              {TABS.map((tab, index) => {
+                const selected = activeTab === tab.id;
+                const badgeCount = tab.id === 'actions' ? openCount : activeReminders.length;
+                return (
+                  <button
+                    key={tab.id}
+                    id={`action-plan-tab-${tab.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    aria-controls={`action-plan-panel-${tab.id}`}
+                    tabIndex={selected ? 0 : -1}
+                    className={`action-plan-tab ${selected ? 'active' : ''}`}
+                    onClick={() => setActiveTab(tab.id)}
+                    onKeyDown={event => handleTabKeyDown(event, index)}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="action-plan-tab-count">{loading ? '—' : badgeCount}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {activeTab === 'actions' && (
+              <button
+                type="button"
+                className={`mobile-action-filter-btn ${activeFilterCount > 0 ? 'has-filters' : ''}`}
+                aria-label={`Filters${activeFilterCount ? ` (${activeFilterCount} active)` : ''}`}
+                onClick={() => setMobileFiltersOpen(true)}
+              >
+                <SlidersHorizontal size={16} aria-hidden="true" />
+                {activeFilterCount > 0 && <span>{activeFilterCount}</span>}
+              </button>
+            )}
+            <button
+              type="button"
+              className="mobile-action-add-btn"
+              onClick={() => setMobileAddOpen(true)}
+            >
+              <Plus size={16} aria-hidden="true" /> Add
+            </button>
+          </div>
+
+          {activeTab === 'actions' ? (
+            <section
+              id="action-plan-panel-actions"
+              role="tabpanel"
+              aria-labelledby="action-plan-tab-actions"
+              className="workflow-section action-plan-panel"
+            >
+              {loading ? (
+                <div className="workflow-task-empty" role="status">Loading your actions…</div>
+              ) : tasks.length === 0 ? (
+                <div className="workflow-empty glass-panel action-plan-empty-card">
+                  <div className="workflow-empty-icon"><FileText size={24} aria-hidden="true" /></div>
+                  <h3>No actions saved yet</h3>
+                  <p>Tap Add to create a task, or analyze a PDF to confirm next steps.</p>
+                  <button type="button" className="btn-primary" onClick={() => setMobileAddOpen(true)}>
+                    <Plus size={16} aria-hidden="true" /> Add action
+                  </button>
+                </div>
+              ) : filteredTasks.length === 0 ? (
+                <div className="workflow-task-empty">
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  <span>No actions match your filters.</span>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => { setStatusFilter('all'); setSourceFilter('all'); }}
+                  >
+                    Show all
+                  </button>
+                </div>
+              ) : (
+                <div className="workflow-task-list">
+                  {filteredTasks.map(task => {
+                    const isDone = task.status === 'done';
+                    const isEditing = editingTaskId === task.id;
+                    const isExpanded = mobileExpandedTaskId === task.id || isEditing;
+                    const overdue = isTaskOverdue(task);
+                    const businessName = businessNames.get(task.business_id);
+                    return (
+                      <div className={`mobile-task-card ${overdue ? 'is-overdue' : ''}`} key={task.id}>
+                        <div className="mobile-task-card-row">
+                          <button
+                            type="button"
+                            className={`mobile-task-check ${isDone ? 'is-done' : ''}`}
+                            aria-label={isDone ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" done`}
+                            aria-pressed={isDone}
+                            onClick={() => updateTask(task.id, { status: isDone ? 'todo' : 'done' })}
+                          >
+                            {isDone ? <CheckCircle2 size={21} aria-hidden="true" /> : <Circle size={21} aria-hidden="true" />}
+                          </button>
+                          <button
+                            type="button"
+                            className={`mobile-task-summary ${isDone ? 'is-done' : ''}`}
+                            aria-expanded={isExpanded}
+                            onClick={() => setMobileExpandedTaskId(current => (current === task.id ? null : task.id))}
+                          >
+                            <strong>{task.title}</strong>
+                            <small className={overdue ? 'is-overdue' : ''}>
+                              {overdue ? 'Overdue · ' : ''}
+                              {formatDate(task.due_date)}
+                              {isAllScope && businessName ? ` · ${businessName}` : ''}
+                            </small>
+                          </button>
+                          <button
+                            type="button"
+                            className="mobile-task-expand"
+                            aria-label={isExpanded ? 'Hide task details' : 'Show task details'}
+                            aria-expanded={isExpanded}
+                            onClick={() => setMobileExpandedTaskId(current => (current === task.id ? null : task.id))}
+                          >
+                            {isExpanded ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}
+                          </button>
+                        </div>
+
+                        {isExpanded && (
+                          <div className="mobile-task-details">
+                            {isEditing ? (
+                              <form className="mobile-sheet-form" onSubmit={event => saveEdit(event, task.id)}>
+                                <label>
+                                  Action title
+                                  <input
+                                    className="form-input"
+                                    value={editDraft.title}
+                                    onChange={event => setEditDraft(current => ({ ...current, title: event.target.value }))}
+                                    maxLength={240}
+                                    required
+                                    disabled={saving}
+                                  />
+                                </label>
+                                <label>
+                                  Due date
+                                  <input
+                                    className="form-input"
+                                    type="date"
+                                    value={editDraft.due_date}
+                                    onChange={event => setEditDraft(current => ({ ...current, due_date: event.target.value }))}
+                                    disabled={saving}
+                                  />
+                                </label>
+                                <div className="mobile-sheet-actions">
+                                  <button type="button" className="btn-ghost" onClick={cancelEditing} disabled={saving}>Cancel</button>
+                                  <button type="submit" className="btn-primary" disabled={saving || !editDraft.title.trim()}>Save</button>
+                                </div>
+                              </form>
+                            ) : (
+                              <>
+                                {task.source_action_id && (
+                                  <div className="task-origin">
+                                    <span>From document · confirmed</span>
+                                    {task.source_message_id && onOpenConversation && (
+                                      <button
+                                        type="button"
+                                        className="btn-ghost"
+                                        onClick={async () => {
+                                          try {
+                                            const { listConversations } = await import('../lib/corePersistence');
+                                            const conversations = await listConversations();
+                                            const conversation = conversations.find(item => item.messages.some(message => message.id === task.source_message_id));
+                                            if (conversation) onOpenConversation(conversation.id);
+                                            else setError('The original conversation is unavailable. Retained evidence is shown below.');
+                                          } catch {
+                                            setError('The original conversation could not be loaded.');
+                                          }
+                                        }}
+                                      >
+                                        Open original answer
+                                      </button>
+                                    )}
+                                    {task.evidence_refs?.map((citation, index) => (
+                                      <details key={citation.evidence_id || index}>
+                                        <summary>
+                                          Original evidence · {citation.file_name || 'Document'}
+                                          {citation.page_number ? ` · page ${citation.page_number}` : ''}
+                                        </summary>
+                                        <p>{citation.snippet}</p>
+                                      </details>
+                                    ))}
+                                  </div>
+                                )}
+                                <select
+                                  className="form-input"
+                                  aria-label={`Status for ${task.title}`}
+                                  value={task.status}
+                                  onChange={event => updateTask(task.id, { status: event.target.value })}
+                                >
+                                  {TASK_STATUSES.map(option => (
+                                    <option key={option.value} value={option.value}>{option.label}</option>
+                                  ))}
+                                </select>
+                                <div className="mobile-task-details-actions">
+                                  <button type="button" className="btn-ghost" onClick={() => startEditing(task)}>
+                                    <Edit2 size={14} aria-hidden="true" /> Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`btn-danger ${pendingDeleteId === task.id ? 'confirming' : ''}`}
+                                    onClick={() => deleteTask(task.id)}
+                                    aria-label={`${pendingDeleteId === task.id ? 'Confirm deletion of' : 'Delete'} task ${task.title}`}
+                                  >
+                                    <Trash2 size={15} aria-hidden="true" />
+                                    {pendingDeleteId === task.id ? 'Confirm delete' : 'Delete'}
+                                  </button>
+                                </div>
+                                <p className="mobile-sheet-note">Notes, history, and recurring schedules are available on desktop.</p>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          ) : (
+            <section
+              id="action-plan-panel-reminders"
+              role="tabpanel"
+              aria-labelledby="action-plan-tab-reminders"
+              className="workflow-section action-plan-panel"
+            >
+              {loading ? (
+                <div className="workflow-task-empty" role="status">Loading reminders…</div>
+              ) : activeReminders.length === 0 ? (
+                <div className="workflow-task-empty"><Bell size={18} aria-hidden="true" /> No scheduled reminders.</div>
+              ) : (
+                <div className="workflow-task-list">
+                  {activeReminders.map(reminder => {
+                    const businessName = businessNames.get(reminder.business_id);
+                    return (
+                      <div className="mobile-task-card" key={reminder.id}>
+                        <div className="mobile-task-card-row">
+                          <div className="mobile-task-summary">
+                            <strong>{reminder.title}</strong>
+                            <small>
+                              {formatDateTime(reminder.snoozed_until || reminder.remind_at)}
+                              {isAllScope && businessName ? ` · ${businessName}` : ''}
+                            </small>
+                          </div>
+                          <button
+                            type="button"
+                            className="mobile-task-expand"
+                            onClick={() => updateReminder(reminder.id, { status: 'dismissed' })}
+                            aria-label={`Dismiss reminder ${reminder.title}`}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                        <div className="mobile-task-details-actions" style={{ marginTop: 6 }}>
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            onClick={() => updateReminder(reminder.id, { status: 'snoozed', snoozed_until: new Date(Date.now() + 86400000).toISOString() })}
+                          >
+                            Snooze 1 day
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          <p className="mobile-desktop-hint">Use desktop for stats, recurring rules, and task notes/history.</p>
+
+          {mobileAddOpen && (
+            <div className="mobile-sheet-overlay" role="presentation" onClick={() => setMobileAddOpen(false)}>
+              <div className="mobile-sheet" role="dialog" aria-modal="true" aria-label={activeTab === 'actions' ? 'Add action' : 'Add reminder'} onClick={event => event.stopPropagation()}>
+                <div className="mobile-sheet-header">
+                  <h3>{activeTab === 'actions' ? 'Add action' : 'Add reminder'}</h3>
+                  <button type="button" className="icon-btn" aria-label="Close" onClick={() => setMobileAddOpen(false)}>
+                    <X size={20} aria-hidden="true" />
+                  </button>
+                </div>
+                {activeTab === 'actions' ? (
+                  <form className="mobile-sheet-form" onSubmit={createTask}>
+                    <label>
+                      What needs to be done?
+                      <input
+                        className="form-input"
+                        value={newTaskTitle}
+                        onChange={event => setNewTaskTitle(event.target.value)}
+                        placeholder="e.g. Confirm project deadline"
+                        maxLength={240}
+                        required
+                        disabled={saving}
+                        autoFocus
+                      />
+                    </label>
+                    <label>
+                      Due date (optional)
+                      <input
+                        className="form-input"
+                        type="date"
+                        value={newTaskDueDate}
+                        onChange={event => setNewTaskDueDate(event.target.value)}
+                        disabled={saving}
+                      />
+                    </label>
+                    {isAllScope && (
+                      <label>
+                        Business
+                        <select
+                          className="form-input"
+                          value={newTaskBusinessId}
+                          onChange={event => setNewTaskBusinessId(event.target.value)}
+                          disabled={saving}
+                        >
+                          {businesses.map(business => (
+                            <option key={business.id} value={business.id}>{business.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <p className="mobile-sheet-note">Set recurring schedules on desktop.</p>
+                    <div className="mobile-sheet-actions">
+                      <button type="button" className="btn-ghost" onClick={() => setMobileAddOpen(false)}>Cancel</button>
+                      <button type="submit" className="btn-primary" disabled={saving || !newTaskTitle.trim()}>
+                        {saving ? 'Saving…' : 'Save action'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form className="mobile-sheet-form" onSubmit={createReminder}>
+                    <label>
+                      Reminder title
+                      <input
+                        className="form-input"
+                        value={newReminderTitle}
+                        onChange={event => setNewReminderTitle(event.target.value)}
+                        placeholder="e.g. Send client follow-up"
+                        maxLength={240}
+                        required
+                        disabled={saving}
+                        autoFocus
+                      />
+                    </label>
+                    <label>
+                      Date & time
+                      <input
+                        className="form-input"
+                        type="datetime-local"
+                        value={newReminderAt}
+                        onChange={event => setNewReminderAt(event.target.value)}
+                        required
+                        disabled={saving}
+                      />
+                    </label>
+                    {isAllScope && (
+                      <label>
+                        Business
+                        <select
+                          className="form-input"
+                          value={newReminderBusinessId}
+                          onChange={event => setNewReminderBusinessId(event.target.value)}
+                          disabled={saving}
+                        >
+                          {businesses.map(business => (
+                            <option key={business.id} value={business.id}>{business.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <div className="mobile-sheet-actions">
+                      <button type="button" className="btn-ghost" onClick={() => setMobileAddOpen(false)}>Cancel</button>
+                      <button type="submit" className="btn-primary" disabled={saving || !newReminderTitle.trim() || !newReminderAt}>
+                        {saving ? 'Saving…' : 'Save reminder'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+
+          {mobileFiltersOpen && (
+            <div className="mobile-sheet-overlay" role="presentation" onClick={() => setMobileFiltersOpen(false)}>
+              <div className="mobile-sheet" role="dialog" aria-modal="true" aria-label="Filter actions" onClick={event => event.stopPropagation()}>
+                <div className="mobile-sheet-header">
+                  <h3>Filter actions</h3>
+                  <button type="button" className="icon-btn" aria-label="Close filters" onClick={() => setMobileFiltersOpen(false)}>
+                    <X size={20} aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="mobile-sheet-form">
+                  <div>
+                    <p className="mobile-sheet-note" style={{ marginBottom: 8, fontWeight: 600 }}>Status</p>
+                    <div className="mobile-filter-group">
+                      {STATUS_FILTERS.map(option => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={`action-filter-pill ${statusFilter === option.value ? 'active' : ''}`}
+                          aria-pressed={statusFilter === option.value}
+                          onClick={() => setStatusFilter(option.value)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mobile-sheet-note" style={{ marginBottom: 8, fontWeight: 600 }}>Source</p>
+                    <div className="mobile-filter-group">
+                      {SOURCE_FILTERS.map(option => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          className={`action-filter-pill ${sourceFilter === option.value ? 'active' : ''}`}
+                          aria-pressed={sourceFilter === option.value}
+                          onClick={() => setSourceFilter(option.value)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mobile-sheet-actions">
+                    <button type="button" className="btn-ghost" onClick={() => { setStatusFilter('active'); setSourceFilter('all'); }}>Reset</button>
+                    <button type="button" className="btn-primary" onClick={() => setMobileFiltersOpen(false)}>Done</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
       ) : (
         <>
           <div className="workflow-stat-grid action-plan-stats" aria-label="Action Plan summary">

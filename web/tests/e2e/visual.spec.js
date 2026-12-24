@@ -53,7 +53,14 @@ test('about page uses only the approved primary brand lockup', async ({ page }) 
     await page.getByRole('button', { name: 'Settings' }).click();
   }
 
-  await page.getByRole('tab', { name: 'About' }).click();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  const aboutTab = page.getByRole('tab', { name: 'About' });
+  const aboutAccordion = page.getByRole('button', { name: 'About' });
+  if (await aboutTab.count()) {
+    await aboutTab.click();
+  } else {
+    await aboutAccordion.click();
+  }
 
   const primaryLockup = page.locator('.brand-primary-preview');
   await expect(primaryLockup).toBeVisible();

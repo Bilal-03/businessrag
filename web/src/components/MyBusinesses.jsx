@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Building2, Trash2, Edit2, ChevronRight, X, Check, ChevronDown } from 'lucide-react';
 import { captureEvent } from '../lib/observability';
 import { INDUSTRY_CODE_BY_LABEL, INDUSTRY_OPTIONS } from '../lib/businessIndustries';
+import { useIsMobile } from '../lib/useIsMobile';
 
 const BUSINESS_TYPES = ['Private Limited (Pvt Ltd)', 'Limited Liability Partnership (LLP)', 'One Person Company (OPC)', 'Sole Proprietorship', 'Partnership Firm', 'Public Limited'];
 const INDUSTRIES = INDUSTRY_OPTIONS.map(option => option.label);
@@ -124,10 +125,10 @@ const CustomSelect = ({ id, value, onChange, options, placeholder, ariaLabel }) 
 };
 
 const STATUS_COLORS = {
-  'Planning':   { bg: 'rgba(234, 179, 8, 0.15)',  text: '#fbbf24', border: 'rgba(234,179,8,0.3)' },
-  'Registered': { bg: 'rgba(159, 63, 41, 0.15)', text: '#9f3f29', border: 'rgba(159,63,41,0.3)' },
-  'Operating':  { bg: 'rgba(34, 197, 94, 0.15)',  text: '#4ade80', border: 'rgba(34,197,94,0.3)' },
-  'On Hold':    { bg: 'rgba(148, 163, 184, 0.1)', text: '#94a3b8', border: 'rgba(148,163,184,0.2)' },
+  'Planning':   { bg: '#f4eddd', text: '#755b2a', border: '#d9cdb1' },
+  'Registered': { bg: '#f4e7df', text: '#7f321f', border: '#d8b7a8' },
+  'Operating':  { bg: '#e4eadf', text: '#395632', border: '#b8c4ad' },
+  'On Hold':    { bg: '#eeeae3', text: '#57534e', border: '#d4cdc2' },
 };
 
 const QUICK_ACTIONS = [
@@ -148,6 +149,7 @@ const defaultForm = {
 };
 
 const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, activeBusinessId, onSelectBusiness }) => {
+  const isMobile = useIsMobile();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(defaultForm);
@@ -251,7 +253,7 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
           <p className="panel-subtitle">Keep optional business context ready for chat and saved actions.</p>
         </div>
         <div className="panel-header-actions">
-          {activeBusiness && (
+          {activeBusiness && !isMobile && (
             <div className="panel-context-badge" role="status">
               <span className="panel-context-dot" aria-hidden="true" />
               Selected: {activeBusiness.name}
@@ -347,16 +349,15 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
       ) : (
         <div className="business-grid">
           <AnimatePresence>
-            {businesses.map((b, idx) => {
+            {businesses.map((b) => {
               const statusColor = STATUS_COLORS[b.status] || STATUS_COLORS['Planning'];
               const isExpanded = expandedId === b.id;
               return (
                 <motion.div
                   key={b.id}
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={false}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95 }}
-                  transition={{ delay: idx * 0.05 }}
                   className={`business-card glass-panel ${activeBusinessId === b.id ? 'selected-business' : ''}`}
                 >
               <button
@@ -406,23 +407,27 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
                             <span className="biz-detail-label">Added:</span>
                             <span className="biz-detail-value">{b.createdAt}</span>
                           </div>
-                          <div className="quick-actions-label">Quick Ask BizGuide:</div>
-                          <div className="quick-action-chips">
-                            {QUICK_ACTIONS.map(qa => (
-                              <motion.button
-                                key={qa.label}
-                                whileHover={{ y: -1 }}
-                                whileTap={{ y: 0 }}
-                                className="chip-btn"
-                                onClick={() => {
-                                  onSelectBusiness?.(b.id, b);
-                                  onAskQuestion(`For my ${b.type} business in ${b.industry}${b.state ? ` in ${b.state}` : ''}: ${qa.query}`);
-                                }}
-                              >
-                                {qa.label} <ChevronRight size={14} />
-                              </motion.button>
-                            ))}
-                          </div>
+                          {!isMobile && (
+                            <>
+                              <div className="quick-actions-label">Quick Ask BizGuide:</div>
+                              <div className="quick-action-chips">
+                                {QUICK_ACTIONS.map(qa => (
+                                  <motion.button
+                                    key={qa.label}
+                                    whileHover={{ y: -1 }}
+                                    whileTap={{ y: 0 }}
+                                    className="chip-btn"
+                                    onClick={() => {
+                                      onSelectBusiness?.(b.id, b);
+                                      onAskQuestion(`For my ${b.type} business in ${b.industry}${b.state ? ` in ${b.state}` : ''}: ${qa.query}`);
+                                    }}
+                                  >
+                                    {qa.label} <ChevronRight size={14} />
+                                  </motion.button>
+                                ))}
+                              </div>
+                            </>
+                          )}
                           <div className="biz-card-actions">
                             <button className="icon-btn-text" onClick={() => handleEdit(b)}><Edit2 size={15} /> Edit</button>
                             <button className="icon-btn-text danger" onClick={() => handleDelete(b.id)} aria-label={`${pendingDeleteId === b.id ? 'Confirm deletion of' : 'Delete'} ${b.name}`}><Trash2 size={15} /> {pendingDeleteId === b.id ? 'Confirm delete' : 'Delete'}</button>
@@ -437,6 +442,9 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
             })}
           </AnimatePresence>
         </div>
+      )}
+      {isMobile && businesses.length > 0 && (
+        <p className="mobile-desktop-hint">Manage full business profiles on desktop.</p>
       )}
     </div>
   );

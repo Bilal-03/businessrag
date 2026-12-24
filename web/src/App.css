@@ -1798,7 +1798,7 @@
   .action-arrow { top: 12px; right: 12px; font-size: 15px; }
   .answer-disclaimer { margin-top: 14px; font-size: 11px; }
 
-  .panel-container { padding: 80px 16px 24px; }
+  .panel-container { padding: 18px 16px calc(88px + env(safe-area-inset-bottom)); }
   .panel-header { margin-bottom: 24px; gap: 14px; }
   .panel-title { font-size: 24px; }
   .panel-subtitle { font-size: 14px; }
@@ -1807,7 +1807,7 @@
   .panel-header-actions > .btn-primary { width: 100%; justify-content: center; }
   .panel-context-badge { max-width: 100%; }
   .section-heading-row { align-items: flex-start; }
-  .section-count { padding-top: 2px; }
+  .section-count { padding: 4px 10px; line-height: 1.2; white-space: nowrap; flex-shrink: 0; }
   .upload-empty { align-items: flex-start; padding: 16px; }
   .workflow-header-controls { width: 100%; flex-direction: column; align-items: stretch; gap: 10px; margin-left: 0; }
   .workflow-business-field { min-width: 0; width: 100%; }
@@ -2929,7 +2929,7 @@
   .workspace-header-brand { gap: 9px; }
   .workspace-header-brand .brand-logo-image { width: 112px; }
   .workspace-header-divider,
-  .workspace-switcher,
+  .workspace-header-actions > .workspace-switcher,
   .workspace-header-context,
   .workspace-header-user-copy,
   .workspace-header-user > svg,
@@ -3106,9 +3106,11 @@
 .sidebar-logo .brand-logo-image {
   display: block;
   width: 150px;
+  height: 31px;
+  aspect-ratio: 1331 / 279;
+  object-fit: contain;
   max-width: 100%;
   max-height: 36px;
-  height: auto;
 }
 
 .sidebar-logo .sidebar-collapse-btn {
@@ -4097,7 +4099,7 @@
 
 .business-card.selected-business {
   border-color: var(--color-sage);
-  box-shadow: inset 4px 0 0 var(--color-sage);
+  box-shadow: 0 0 0 1px rgba(82, 99, 77, 0.24);
 }
 
 .biz-card-header:hover {
@@ -4689,7 +4691,7 @@
   }
 
   .panel-container {
-    padding: 80px 16px 108px;
+    padding: 18px 16px calc(88px + env(safe-area-inset-bottom));
   }
 
   .panel-header {

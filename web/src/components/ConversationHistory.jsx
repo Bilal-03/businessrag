@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Clock3, FileText, MessageSquare, Plus, Search, Trash2 } from 'lucide-react';
 import { formatConversationTitle } from '../lib/formatTitle';
+import { useIsMobile } from '../lib/useIsMobile';
 
 function conversationText(conversation) {
   return (conversation?.messages || [])
@@ -11,13 +12,16 @@ function conversationText(conversation) {
     .trim();
 }
 
-function preview(conversation) {
+function preview(conversation, isMobile = false) {
   const message = (conversation?.messages || []).find(item => item.role === 'ai')
     || (conversation?.messages || []).find(item => item.role === 'user');
   const value = String(message?.content || 'No messages in this conversation.')
     .replace(/[#*_`]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (isMobile && /error generating response|upload failed/i.test(value)) {
+    return 'Response failed — tap to retry';
+  }
   return value.length > 150 ? `${value.slice(0, 150).trim()}…` : value;
 }
 
@@ -40,6 +44,7 @@ const ConversationHistory = ({
   const [query, setQuery] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     if (!pendingDeleteId) return undefined;
@@ -83,20 +88,32 @@ const ConversationHistory = ({
   return (
     <div className="history-page">
       <section className="history-hero" aria-labelledby="history-title">
-        <div>
-          <h1 id="history-title">Conversation history</h1>
-          <p>Return to previous questions, review the evidence behind an answer, or start a new one.</p>
-        </div>
-        <div className="history-hero-actions">
-          <button type="button" className="btn-danger" onClick={handleClear} aria-label={confirmClear ? 'Confirm clearing conversation history' : 'Clear conversation history'}>
-            <Trash2 size={15} aria-hidden="true" />
-            {confirmClear ? 'Click again to confirm' : 'Clear history'}
-          </button>
-          <button type="button" className="btn-primary" onClick={onNewChat}>
-            <Plus size={15} aria-hidden="true" />
-            New question
-          </button>
-        </div>
+        {isMobile ? (
+          <div className="history-hero-mobile-row">
+            <h1 id="history-title">History</h1>
+            <button type="button" className="btn-primary" onClick={onNewChat} style={{ minHeight: 44 }}>
+              <Plus size={15} aria-hidden="true" />
+              New
+            </button>
+          </div>
+        ) : (
+          <>
+            <div>
+              <h1 id="history-title">Conversation history</h1>
+              <p>Return to previous questions, review the evidence behind an answer, or start a new one.</p>
+            </div>
+            <div className="history-hero-actions">
+              <button type="button" className="btn-danger" onClick={handleClear} aria-label={confirmClear ? 'Confirm clearing conversation history' : 'Clear conversation history'}>
+                <Trash2 size={15} aria-hidden="true" />
+                {confirmClear ? 'Click again to confirm' : 'Clear history'}
+              </button>
+              <button type="button" className="btn-primary" onClick={onNewChat}>
+                <Plus size={15} aria-hidden="true" />
+                New question
+              </button>
+            </div>
+          </>
+        )}
       </section>
 
       <label className="history-search" htmlFor="conversation-history-search">
@@ -125,6 +142,38 @@ const ConversationHistory = ({
           {conversations.length === 0 && <button type="button" className="btn-primary" onClick={onNewChat}><Plus size={15} aria-hidden="true" /> Start a question</button>}
           {conversations.length > 0 && <button type="button" className="btn-ghost" onClick={() => setQuery('')}>Clear search</button>}
         </section>
+      ) : isMobile ? (
+        <>
+          <section className="history-mobile-list" aria-label="Conversation history results">
+            {filteredConversations.map(conversation => {
+              const pending = pendingDeleteId === conversation.id;
+              return (
+                <div className="history-mobile-row" key={conversation.id}>
+                  <button
+                    type="button"
+                    className="history-mobile-row-main"
+                    onClick={() => onSelectConversation(conversation.id)}
+                  >
+                    <strong>{formatConversationTitle(conversation.title)}</strong>
+                    <small>
+                      {conversation.date || 'Recently'} · {preview(conversation, true)}
+                    </small>
+                  </button>
+                  <button
+                    type="button"
+                    className={`history-mobile-row-delete ${pending ? 'confirming' : ''}`}
+                    onClick={() => handleDelete(conversation.id)}
+                    aria-label={pending ? `Confirm deleting ${formatConversationTitle(conversation.title, 'conversation')}` : `Delete ${formatConversationTitle(conversation.title, 'conversation')}`}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                    {pending && <span>Confirm</span>}
+                  </button>
+                </div>
+              );
+            })}
+          </section>
+          <p className="mobile-desktop-hint">To clear all history, open Settings → Data &amp; Danger Zone.</p>
+        </>
       ) : (
         <section className="history-grid" aria-label="Conversation history results">
           {filteredConversations.map(conversation => {

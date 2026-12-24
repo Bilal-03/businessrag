@@ -12,6 +12,8 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import { formatConversationTitle } from '../lib/formatTitle';
+import { useIsMobile } from '../lib/useIsMobile';
+import WorkspaceSwitcher from './WorkspaceSwitcher';
 
 function displayName(session, profile) {
   const metadata = session?.user?.user_metadata || {};
@@ -34,10 +36,14 @@ function formatDate(value) {
   return parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function conversationPreview(conversation) {
+function conversationPreview(conversation, isMobile = false) {
   const message = (conversation?.messages || []).find(item => item.role === 'ai')
     || (conversation?.messages || []).find(item => item.role === 'user');
-  return String(message?.content || 'No messages in this conversation.').replace(/[#*_`]/g, '').replace(/\s+/g, ' ').trim();
+  const raw = String(message?.content || 'No messages in this conversation.').replace(/[#*_`]/g, '').replace(/\s+/g, ' ').trim();
+  if (isMobile && /error generating response|upload failed/i.test(raw)) {
+    return 'Response failed — tap to retry';
+  }
+  return raw;
 }
 
 function documentStatus(document) {
@@ -58,7 +64,10 @@ const WorkspaceDashboard = ({
   onNewChat,
   onAnalyzeDocument,
   activeBusinessId,
+  onSelectBusiness,
+  onManageBusinesses,
 }) => {
+  const isMobile = useIsMobile();
   const [documents, setDocuments] = useState([]);
   const [documentsLoading, setDocumentsLoading] = useState(true);
   const [documentsError, setDocumentsError] = useState('');
@@ -112,7 +121,7 @@ const WorkspaceDashboard = ({
   const indexedDocuments = documents.filter(document => document.status === 'indexed').length;
   const storageBytes = documents.reduce((total, document) => total + (Number(document.byte_size) || 0), 0);
   const recentDocuments = documents.slice(0, 4);
-  const recentConversations = conversations.slice(0, 4);
+  const recentConversations = conversations.slice(0, isMobile ? 3 : 4);
   const activeBusinessLabel = activeBusinessProfile?.name || 'Personal workspace';
 
   const metrics = useMemo(() => [
@@ -155,16 +164,33 @@ const WorkspaceDashboard = ({
             <span className="dashboard-context-dot" aria-hidden="true" />
             <span>Current workspace: <strong>{activeBusinessLabel}</strong></span>
           </div>
+          {isMobile && typeof onSelectBusiness === 'function' && (
+            <WorkspaceSwitcher
+              businesses={businesses}
+              activeBusinessId={activeBusinessId}
+              activeBusinessProfile={activeBusinessProfile}
+              onSelectBusiness={onSelectBusiness}
+              onManageBusinesses={onManageBusinesses}
+              variant="inline"
+            />
+          )}
         </div>
         <div className="dashboard-welcome-actions">
           <button type="button" className="btn-primary" onClick={onNewChat}>
             <Plus size={16} aria-hidden="true" />
             New question
           </button>
-          <button type="button" className="btn-ghost" onClick={() => onNavigate('upload')}>
-            <UploadCloud size={16} aria-hidden="true" />
-            Add a source
-          </button>
+          {isMobile ? (
+            <button type="button" className="dashboard-upload-link-mobile" onClick={() => onNavigate('upload')}>
+              <UploadCloud size={15} aria-hidden="true" />
+              Upload a PDF <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="button" className="btn-ghost" onClick={() => onNavigate('upload')}>
+              <UploadCloud size={16} aria-hidden="true" />
+              Add a source
+            </button>
+          )}
         </div>
       </section>
 
@@ -210,7 +236,7 @@ const WorkspaceDashboard = ({
         {tasks.length ? tasks.slice(0, 3).map(task => <button type="button" key={task.id} className="dashboard-conversation-row" onClick={() => onNavigate('workflow')}><CheckCircle2 size={17} /><span className="dashboard-row-copy"><strong>{task.title}</strong><span>{task.due_date ? `Your due date: ${formatDate(task.due_date)}` : 'No due date'} · {task.source_action_id ? 'Document evidence retained' : 'Your action item'}</span></span></button>) : <p className="section-helper">Confirm a suggested next step from a document analysis, or add one in Action Plan.</p>}
       </section>
       <div className="dashboard-activity-grid">
-        <section className="dashboard-activity-card" aria-labelledby="dashboard-sources-heading">
+        <section className="dashboard-activity-card dashboard-sources-card-desktop" aria-labelledby="dashboard-sources-heading">
           <div className="dashboard-section-heading">
             <div>
               <h2 id="dashboard-sources-heading">Recent sources</h2>
@@ -273,7 +299,7 @@ const WorkspaceDashboard = ({
                   <span className="dashboard-row-icon dashboard-row-icon-chat" aria-hidden="true"><MessageSquare size={16} /></span>
                   <span className="dashboard-row-copy">
                     <strong>{formatConversationTitle(conversation.title)}</strong>
-                    <span>{conversationPreview(conversation)}</span>
+                    <span>{conversationPreview(conversation, isMobile)}</span>
                   </span>
                   <span className="dashboard-row-date">{conversation.date || 'Recently'}</span>
                 </button>
@@ -282,6 +308,11 @@ const WorkspaceDashboard = ({
           )}
         </section>
       </div>
+      {isMobile && (
+        <p className="mobile-desktop-hint">
+          For full workspace metrics and detailed management, use desktop.
+        </p>
+      )}
     </div>
   );
 };
