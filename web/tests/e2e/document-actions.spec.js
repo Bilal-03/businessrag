@@ -133,6 +133,16 @@ test("keeps edits and the answer after an action save failure, then saves eviden
   await page
     .getByRole("button", { name: "Review & save", exact: true })
     .click();
+  const actionCardBox = await page.locator(".action-suggestions .action-card").first().boundingBox();
+  const actionTitleBox = await page.getByLabel("Action title").boundingBox();
+  const sidebarLogoBox = await page.locator(".sidebar-logo .brand-logo-image").boundingBox();
+  const composerBox = await page.locator(".chat-input-wrapper").boundingBox();
+  const sendButtonBox = await page.getByRole("button", { name: "Send message" }).boundingBox();
+  expect(actionCardBox.width).toBeGreaterThan(320);
+  expect(actionTitleBox.width).toBeGreaterThan(240);
+  expect(sidebarLogoBox.width).toBeGreaterThan(100);
+  expect(sendButtonBox.y).toBeGreaterThanOrEqual(composerBox.y);
+  expect(sendButtonBox.y + sendButtonBox.height).toBeLessThanOrEqual(composerBox.y + composerBox.height + 1);
   await page
     .getByLabel("Action title")
     .fill("Ask the client for the approval contact");

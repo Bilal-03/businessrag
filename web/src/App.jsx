@@ -1119,19 +1119,28 @@ function App({ initialAuthMode = 'signin' } = {}) {
                                 <div className="citation-list" aria-label="Answer evidence">
                                   <div className="citation-heading">Sources from your documents (private evidence)</div>
                                   <ol>
-                                    {msg.citations.map((citation, citationIndex) => (
-                                      <li key={`${citation.evidence_id || citation.document_id || citationIndex}-${citation.page_number || citationIndex}`}>
-                                        <div className="citation-meta">
-                                          {citation.url ? <a href={citation.url} target="_blank" rel="noreferrer">{citation.title || citation.authority || 'Official source'}</a> : <span>{citation.file_name || 'Uploaded document'}</span>}
-                                          {citation.authority && citation.title !== citation.authority && <span> · {citation.authority}</span>}
-                                          {citation.anchor && <span> · {citation.anchor}</span>}
-                                          {citation.page_number && <span> · page {citation.page_number}</span>}
-                                          {citation.unavailable && <span> · Historical reference: source unavailable</span>}
-                                        </div>
-                                        <details onToggle={event => { if (event.currentTarget.open) trackWorkflow(workflowRef.current, 'evidence_opened'); }}><summary>Inspect supporting passage</summary><CitationSnippet snippet={citation.snippet} /></details>
-                                        {citation.last_checked_at && <div className="citation-freshness">Last checked {new Date(citation.last_checked_at).toLocaleDateString('en-IN')} · tier {citation.source_tier}</div>}
-                                      </li>
-                                    ))}
+                                    {msg.citations.map((citation, citationIndex) => {
+                                      const hasSamePageDuplicate = !citation.anchor && msg.citations.some(
+                                        (other, otherIndex) =>
+                                          otherIndex !== citationIndex &&
+                                          other.document_id === citation.document_id &&
+                                          other.page_number === citation.page_number,
+                                      );
+                                      return (
+                                        <li key={`${citation.evidence_id || citation.document_id || citationIndex}-${citation.page_number || citationIndex}`}>
+                                          <div className="citation-meta">
+                                            {citation.url ? <a href={citation.url} target="_blank" rel="noreferrer">{citation.title || citation.authority || 'Official source'}</a> : <span>{citation.file_name || 'Uploaded document'}</span>}
+                                            {citation.authority && citation.title !== citation.authority && <span> · {citation.authority}</span>}
+                                            {citation.anchor && <span> · {citation.anchor}</span>}
+                                            {citation.page_number && <span> · page {citation.page_number}</span>}
+                                            {hasSamePageDuplicate && <span> · excerpt {citationIndex + 1}</span>}
+                                            {citation.unavailable && <span> · Historical reference: source unavailable</span>}
+                                          </div>
+                                          <details onToggle={event => { if (event.currentTarget.open) trackWorkflow(workflowRef.current, 'evidence_opened'); }}><summary>Inspect supporting passage</summary><CitationSnippet snippet={citation.snippet} /></details>
+                                          {citation.last_checked_at && <div className="citation-freshness">Last checked {new Date(citation.last_checked_at).toLocaleDateString('en-IN')} · tier {citation.source_tier}</div>}
+                                        </li>
+                                      );
+                                    })}
                                   </ol>
                                 </div>
                               )}

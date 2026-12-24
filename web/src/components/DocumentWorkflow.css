@@ -54,12 +54,24 @@
   color: #6b665e;
   margin: 5px 0 15px;
 }
+.action-suggestions .action-card,
 .action-card {
+  display: block;
+  width: 100%;
+  min-height: 0;
   border: 1px solid #cdd5c7;
   border-radius: 12px;
   background: #f5f7f0;
   padding: 18px;
   margin-top: 12px;
+  text-align: left;
+  cursor: default;
+  box-shadow: none;
+}
+.action-suggestions .action-card:hover {
+  border-color: #b8c4ad;
+  background: #f5f7f0;
+  box-shadow: none;
 }
 .action-card-heading {
   display: flex;
