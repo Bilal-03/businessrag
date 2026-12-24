@@ -10,6 +10,7 @@ import DocumentPicker from './components/DocumentPicker';
 import { startWorkflow, trackWorkflow } from './lib/workflowTelemetry';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { captureEvent, captureException, durationBucket, lengthBucket, sizeBucket } from './lib/observability';
+import { formatConversationTitle } from './lib/formatTitle';
 import {
   deleteAllConversations,
   deleteBusiness,
@@ -58,9 +59,10 @@ const EMPTY_USER_PROFILE = { name: '', email: '', company: '' };
 const CITATION_PREVIEW_LENGTH = 180;
 
 function generateTitle(firstMessage) {
-  if (!firstMessage) return 'New Conversation';
-  const words = firstMessage.trim().split(' ').slice(0, 6).join(' ');
-  return words.length < firstMessage.trim().length ? words + '…' : words;
+  const cleaned = formatConversationTitle(firstMessage, '');
+  if (!cleaned) return 'New Conversation';
+  const words = cleaned.split(' ').slice(0, 6).join(' ');
+  return words.length < cleaned.length ? words + '…' : words;
 }
 
 async function readApiResponse(response) {
@@ -1007,7 +1009,10 @@ function App({ initialAuthMode = 'signin' } = {}) {
     await supabase.auth.signOut();
   };
 
-  const activeConversationTitle = conversations.find(conversation => conversation.id === activeConvId)?.title || (messages.length ? generateTitle(messages[0]?.content) : 'New question');
+  const activeConversationTitle = formatConversationTitle(
+    conversations.find(conversation => conversation.id === activeConvId)?.title || (messages.length ? generateTitle(messages[0]?.content) : 'New question'),
+    'New question',
+  );
 
   if (isAuthLoading) {
     return <div className="app-container" style={{ alignItems: 'center', justifyContent: 'center', color: 'white' }}>Loading...</div>;

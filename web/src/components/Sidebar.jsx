@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LayoutDashboard, Folder, UploadCloud, ClipboardCheck, Settings, Plus, MessageSquare, Trash2, Menu, X, LogOut, ShieldCheck, History } from 'lucide-react';
 import Logo from './Logo';
+import { formatConversationTitle } from '../lib/formatTitle';
 
 const NAV_ITEMS = [
   { id: 'dashboard',  label: 'Dashboard',          shortLabel: 'Home',    icon: LayoutDashboard },
@@ -114,7 +115,7 @@ const Sidebar = ({
                         <button
                           type="button"
                           className="conversation-select-btn"
-                          aria-label={`Open conversation ${conv.title || 'Untitled'}`}
+                          aria-label={`Open conversation ${formatConversationTitle(conv.title, 'Untitled')}`}
                           aria-current={activeConversationId === conv.id ? 'page' : undefined}
                           onPointerUp={e => {
                             if (e.button === 0) selectConversation(conv.id);
@@ -122,14 +123,14 @@ const Sidebar = ({
                           onClick={() => selectConversation(conv.id)}
                         >
                           <MessageSquare size={14} className="conv-icon" />
-                          <span className="conv-title">{conv.title || 'Untitled'}</span>
+                          <span className="conv-title">{formatConversationTitle(conv.title, 'Untitled')}</span>
                         </button>
                         <button
                           type="button"
                           className="conv-delete-btn"
                           onClick={e => { e.stopPropagation(); onDeleteConversation(conv.id); }}
                           title="Delete conversation"
-                          aria-label={`Delete conversation ${conv.title || 'Untitled'}`}
+                          aria-label={`Delete conversation ${formatConversationTitle(conv.title, 'Untitled')}`}
                         >
                           <Trash2 size={12} />
                         </button>

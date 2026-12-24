@@ -11,6 +11,7 @@ import {
   Plus,
   UploadCloud,
 } from 'lucide-react';
+import { formatConversationTitle } from '../lib/formatTitle';
 
 function displayName(session, profile) {
   const metadata = session?.user?.user_metadata || {};
@@ -270,7 +271,7 @@ const WorkspaceDashboard = ({
                 >
                   <span className="dashboard-row-icon dashboard-row-icon-chat" aria-hidden="true"><MessageSquare size={16} /></span>
                   <span className="dashboard-row-copy">
-                    <strong>{conversation.title || 'Untitled conversation'}</strong>
+                    <strong>{formatConversationTitle(conversation.title)}</strong>
                     <span>{conversationPreview(conversation)}</span>
                   </span>
                   <span className="dashboard-row-date">{conversation.date || 'Recently'}</span>

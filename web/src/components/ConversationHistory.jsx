@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, Clock3, FileText, MessageSquare, Plus, Search, Trash2 } from 'lucide-react';
+import { formatConversationTitle } from '../lib/formatTitle';
 
 function conversationText(conversation) {
   return (conversation?.messages || [])
@@ -56,7 +57,7 @@ const ConversationHistory = ({
     const normalized = query.trim().toLowerCase();
     if (!normalized) return conversations;
     return conversations.filter(conversation => {
-      const title = String(conversation.title || '').toLowerCase();
+      const title = formatConversationTitle(conversation.title, '').toLowerCase();
       return title.includes(normalized) || conversationText(conversation).toLowerCase().includes(normalized);
     });
   }, [conversations, query]);
@@ -135,7 +136,7 @@ const ConversationHistory = ({
                   <span className="history-card-icon" aria-hidden="true"><MessageSquare size={17} /></span>
                   <span className="history-card-date"><Clock3 size={12} aria-hidden="true" /> {conversation.date || 'Recently'}</span>
                 </div>
-                <h2>{conversation.title || 'Untitled conversation'}</h2>
+                <h2>{formatConversationTitle(conversation.title)}</h2>
                 <p>{preview(conversation)}</p>
                 {contexts.length > 0 && (
                   <div className="history-card-contexts">
@@ -144,7 +145,7 @@ const ConversationHistory = ({
                 )}
                 <div className="history-card-actions">
                   <button type="button" className="history-resume" onClick={() => onSelectConversation(conversation.id)}>Resume <ArrowUpRight size={13} aria-hidden="true" /></button>
-                  <button type="button" className={`history-delete ${pending ? 'confirming' : ''}`} onClick={() => handleDelete(conversation.id)} aria-label={pending ? `Confirm deleting ${conversation.title || 'conversation'}` : `Delete ${conversation.title || 'conversation'}`}>
+                  <button type="button" className={`history-delete ${pending ? 'confirming' : ''}`} onClick={() => handleDelete(conversation.id)} aria-label={pending ? `Confirm deleting ${formatConversationTitle(conversation.title, 'conversation')}` : `Delete ${formatConversationTitle(conversation.title, 'conversation')}`}>
                     <Trash2 size={14} aria-hidden="true" />
                     {pending ? 'Confirm' : 'Delete'}
                   </button>
