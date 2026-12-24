@@ -216,7 +216,10 @@ const ActionPlan = ({
         }),
       });
       const task = await parseResponse(response);
-      setTasks(current => [task, ...current]);
+      // Invalidate any earlier in-flight list fetch so it cannot overwrite the new task.
+      loadSequence.current += 1;
+      setLoading(false);
+      setTasks(current => [task, ...current.filter(item => item.id !== task.id)]);
       captureEvent('workflow_task_created');
       setNewTaskTitle('');
       setNewTaskDueDate('');

@@ -1026,7 +1026,11 @@ function App({ initialAuthMode = 'signin' } = {}) {
       <main id="main-content" className="main-content" tabIndex="-1">
         <WorkspaceHeader
           currentView={currentView}
+          businesses={businesses}
+          activeBusinessId={activeBusinessId}
           activeBusinessProfile={activeBusinessProfile}
+          onSelectBusiness={handleSelectBusiness}
+          onManageBusinesses={() => setCurrentView('businesses')}
           session={session}
           profile={userProfile}
           onNewChat={handleNewChat}

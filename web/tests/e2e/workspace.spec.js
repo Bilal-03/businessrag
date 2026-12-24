@@ -98,6 +98,27 @@ test('exposes settings sections as keyboard-operable tabs', async ({ page }) => 
   await expect(page.getByRole('tabpanel')).toBeVisible();
 });
 
+test('switches workspace directly from the header dropdown', async ({ page }) => {
+  await openAuthenticatedApp(page);
+  const switcher = page.getByRole('button', { name: /Switch workspace/ });
+  await expect(switcher).toContainText('Personal workspace');
+
+  await switcher.click();
+  const menu = page.getByRole('menu', { name: 'Switch workspace' });
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitemradio', { name: /Acme Foods Pvt Ltd/ }).click();
+  await expect(menu).not.toBeVisible();
+  await expect(switcher).toContainText('Acme Foods Pvt Ltd');
+
+  await switcher.click();
+  await menu.getByRole('menuitemradio', { name: /Personal workspace/ }).click();
+  await expect(switcher).toContainText('Personal workspace');
+
+  await switcher.click();
+  await menu.getByRole('menuitem', { name: 'Manage businesses' }).click();
+  await expect(page.getByRole('heading', { name: 'My Businesses' })).toBeVisible();
+});
+
 test('updates the shared header when the profile name is saved', async ({ page }) => {
   await openAuthenticatedApp(page);
   await page.getByRole('button', { name: 'Settings' }).click();
