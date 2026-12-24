@@ -4897,10 +4897,41 @@
   text-align: center;
 }
 
+.sidebar,
+.sidebar * {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 250, 243, 0.2) transparent;
+}
+
+.sidebar ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.sidebar ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar ::-webkit-scrollbar-thumb {
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 250, 243, 0.2);
+}
+
+.sidebar ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 250, 243, 0.38);
+}
+
+.sidebar ::-webkit-scrollbar-button {
+  display: none;
+}
+
 .conversation-list {
   min-height: 0;
   flex: 1 1 auto;
   max-height: 220px;
+  padding-right: 4px;
   overflow-y: auto;
 }
 
