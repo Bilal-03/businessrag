@@ -162,7 +162,7 @@ function evidenceStatusHelp(status, formattedDate) {
     return `Some of this answer is supported by the selected documents, but the complete answer is not fully verified.${dateNote}`;
   }
   if (status === 'cannot_verify') return `The selected documents did not support a complete answer.${dateNote}`;
-  return `This is general guidance rather than a verified conclusion.${dateNote}`;
+  return 'This is general guidance based on model knowledge (not live web search). Verify current legal, tax, and factual specifics against official sources.';
 }
 
 function partitionCitations(message) {
@@ -1129,7 +1129,9 @@ function App({ initialAuthMode = 'signin' } = {}) {
                               {(msg.evidenceStatus || (Array.isArray(msg.contextUsed) && msg.contextUsed.length > 0)) && (
                                 <div className="answer-meta-row">
                                   {msg.evidenceStatus && (() => {
-                                    const formattedDate = formatEvidenceDate(msg.effectiveDate);
+                                    const formattedDate = msg.evidenceStatus === 'general_guidance'
+                                      ? ''
+                                      : formatEvidenceDate(msg.effectiveDate);
                                     return (
                                       <div
                                         className={`evidence-status status-${msg.evidenceStatus.replaceAll('_', '-')}`}
