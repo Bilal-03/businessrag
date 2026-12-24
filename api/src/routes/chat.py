@@ -1,16 +1,17 @@
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 
 from src.auth.dependencies import get_current_user
-from src.contracts.chat import ChatRequest, ChatResponse
-from src.integrations.supabase_rest import SupabaseRestError
+from src.contracts.chat import AnswerFeedbackCreate, ChatRequest, ChatResponse
+from src.integrations.supabase_rest import SupabaseRestClient, SupabaseRestError
 from src.trust.chat_engine import build_chat_response
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/api/chat", tags=["chat"])
+feedback_router = APIRouter(prefix="/api", tags=["chat"])
 
 
 def _sse_event(event: str, payload: dict) -> str:
@@ -21,7 +22,7 @@ def _safe_chat_error(exc: Exception) -> HTTPException:
     if isinstance(exc, HTTPException):
         return exc
     if isinstance(exc, SupabaseRestError):
-        return HTTPException(status_code=503, detail="The reviewed evidence service is temporarily unavailable.")
+        return HTTPException(status_code=503, detail="The document context service is temporarily unavailable.")
     return HTTPException(status_code=500, detail="Error generating response")
 
 
@@ -34,19 +35,27 @@ def _record_trust_metrics(request: Request, result: ChatResponse) -> None:
     evidence_counts[result.evidence_status] = evidence_counts.get(result.evidence_status, 0) + 1
     mode_counts = metrics.setdefault("chat_mode_counts", {})
     mode_counts[result.answer_mode] = mode_counts.get(result.answer_mode, 0) + 1
-    if result.answer_mode == "reviewed_compliance" and not result.citations:
-        metrics["legal_zero_citation_total"] = metrics.get("legal_zero_citation_total", 0) + 1
     if result.evidence_status in {"cannot_verify", "partially_supported"}:
         metrics["verifier_non_verified_total"] = metrics.get("verifier_non_verified_total", 0) + 1
 
 
+@feedback_router.post("/answers/feedback", status_code=status.HTTP_201_CREATED)
+async def create_answer_feedback(request: Request, body: AnswerFeedbackCreate, user_id: str = Depends(get_current_user)):
+    token = getattr(request.state, "access_token", None)
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication is required.")
+    payload = body.model_dump(mode="json", exclude_none=True)
+    payload["owner_id"] = user_id
+    try:
+        rows = await SupabaseRestClient(token).request("POST", "answer_feedback", payload=payload)
+    except SupabaseRestError as exc:
+        raise HTTPException(status_code=503, detail="Feedback could not be saved.") from exc
+    return rows[0]
+
+
 @router.post("/stream")
 async def chat_stream_endpoint(request: Request, req: ChatRequest, user_id: str = Depends(get_current_user)):
-    """Stream progress only, then reveal one fully assembled trust response.
-
-    The endpoint streams progress only, then reveals one complete Gemini answer
-    after any explicitly selected context has been assembled.
-    """
+    """Stream progress only, then reveal one fully assembled response."""
     request_id = getattr(request.state, "request_id", None)
     token = getattr(request.state, "access_token", "")
 

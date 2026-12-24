@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from src.routes import chat, documents, health, knowledge, workflow
+from src.routes import chat, documents, health, workflow
 from src.utils.exceptions import global_exception_handler, http_exception_handler, validation_exception_handler
 from fastapi.exceptions import HTTPException, RequestValidationError
 from src.utils.logger import get_logger
@@ -27,7 +27,6 @@ async def lifespan(app: FastAPI):
         "status_counts": {},
         "chat_evidence_status_counts": {},
         "chat_mode_counts": {},
-        "legal_zero_citation_total": 0,
         "verifier_non_verified_total": 0,
     }
     document_queue = None
@@ -52,7 +51,6 @@ def create_app() -> FastAPI:
         "status_counts": {},
         "chat_evidence_status_counts": {},
         "chat_mode_counts": {},
-        "legal_zero_citation_total": 0,
         "verifier_non_verified_total": 0,
     }
 
@@ -150,9 +148,9 @@ def create_app() -> FastAPI:
     # Include routers
     app.include_router(health.router)
     app.include_router(chat.router)
+    app.include_router(chat.feedback_router)
     app.include_router(documents.router)
     app.include_router(workflow.router)
-    app.include_router(knowledge.router)
 
     @app.get("/metrics", tags=["health"])
     async def metrics_endpoint(request: Request):
@@ -170,7 +168,6 @@ def create_app() -> FastAPI:
             "status_counts": metrics["status_counts"],
             "chat_evidence_status_counts": metrics["chat_evidence_status_counts"],
             "chat_mode_counts": metrics["chat_mode_counts"],
-            "legal_zero_citation_total": metrics["legal_zero_citation_total"],
             "verifier_non_verified_total": metrics["verifier_non_verified_total"],
         }
 

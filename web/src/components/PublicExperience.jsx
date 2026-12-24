@@ -144,8 +144,8 @@ export function LandingPage() {
             <h2>Clarity includes knowing the limits.</h2>
             <p>
               BizGuide is an educational beta. Document support does not
-              establish current law. Reviewed compliance remains a separate,
-              limited capability.
+              establish current law, so verify legal and tax specifics against
+              official sources or a qualified professional.
             </p>
           </div>
           <a href="#case-study">

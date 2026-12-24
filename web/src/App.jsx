@@ -26,8 +26,7 @@ import './App.css';
 
 const MyBusinesses = lazy(() => import('./components/MyBusinesses.jsx'));
 const UploadDocuments = lazy(() => import('./components/UploadDocuments.jsx'));
-const WorkflowDashboard = lazy(() => import('./components/WorkflowDashboard.jsx'));
-const ReviewerConsole = lazy(() => import('./components/ReviewerConsole.jsx'));
+const ActionPlan = lazy(() => import('./components/ActionPlan.jsx'));
 const Settings = lazy(() => import('./components/Settings.jsx'));
 const Auth = lazy(() => import('./components/Auth.jsx'));
 const MarkdownMessage = lazy(() => import('./components/MarkdownMessage.jsx'));
@@ -149,9 +148,8 @@ function formatEvidenceDate(value) {
 
 function evidenceStatusLabel(status) {
   return {
-    verified: 'Verified from reviewed official evidence',
     partially_supported: 'Partial support',
-    cannot_verify: 'Not verified from reviewed evidence',
+    cannot_verify: 'Not verified from selected documents',
     general_guidance: 'General guidance',
   }[status] || String(status || '').replaceAll('_', ' ');
 }
@@ -163,8 +161,7 @@ function evidenceStatusHelp(status, formattedDate) {
   if (status === 'partially_supported') {
     return `Some of this answer is supported by the selected documents, but the complete answer is not fully verified.${dateNote}`;
   }
-  if (status === 'verified') return `This answer is supported by reviewed official evidence.${dateNote}`;
-  if (status === 'cannot_verify') return `The reviewed evidence did not support a complete answer.${dateNote}`;
+  if (status === 'cannot_verify') return `The selected documents did not support a complete answer.${dateNote}`;
   return `This is general guidance rather than a verified conclusion.${dateNote}`;
 }
 
@@ -288,8 +285,6 @@ function App({ initialAuthMode = 'signin' } = {}) {
   const [persistenceMessage, setPersistenceMessage] = useState('');
   const [isAuthLoading, setIsAuthLoading] = useState(isSupabaseConfigured);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(initialAuthMode === 'recovery');
-  const [apiWakingMessage, setApiWakingMessage] = useState('');
-  const [reviewerRoles, setReviewerRoles] = useState([]);
   const [feedbackState, setFeedbackState] = useState({});
   const fileInputRef = useRef(null);
   const chatInputRef = useRef(null);
@@ -467,29 +462,6 @@ function App({ initialAuthMode = 'signin' } = {}) {
   }, [session?.user?.id]);
 
   useEffect(() => {
-    if (!session?.access_token) { setReviewerRoles([]); setApiWakingMessage(''); return undefined; }
-    let cancelled = false;
-    const wakeupTimer = window.setTimeout(() => {
-      if (!cancelled) setApiWakingMessage('Waking up the API server… this can take up to a minute after inactivity.');
-    }, 5000);
-    fetch(`${apiUrl}/api/review/me`, { headers: { Authorization: `Bearer ${session.access_token}` } })
-      .then(readApiResponse)
-      .then(data => {
-        const supportedRoles = ['CA', 'CS', 'lawyer', 'sector_specialist', 'catalog_admin'];
-        if (!cancelled) setReviewerRoles(Array.isArray(data.roles) ? data.roles.filter(role => supportedRoles.includes(role)) : []);
-      })
-      .catch(() => { if (!cancelled) setReviewerRoles([]); })
-      .finally(() => {
-        window.clearTimeout(wakeupTimer);
-        if (!cancelled) setApiWakingMessage('');
-      });
-    return () => {
-      cancelled = true;
-      window.clearTimeout(wakeupTimer);
-    };
-  }, [apiUrl, session?.access_token]);
-
-  useEffect(() => {
     const userId = session?.user?.id;
     if (!userId) {
       setActiveBusinessId(null);
@@ -576,30 +548,6 @@ function App({ initialAuthMode = 'signin' } = {}) {
       setPersistenceMessage(error.message || 'The business profile could not be saved.');
     });
   }, [activeBusinessId, businesses, handleSelectBusiness, session?.user?.id]);
-
-  const handleComplianceProfileUpdated = useCallback((businessId, profile) => {
-    const patch = {
-      regulatedActivities: profile.regulated_activities ?? null,
-      gstRegistrationStatus: profile.gst_registration_status ?? null,
-      gstScheme: profile.gst_scheme ?? null,
-      incorporationStage: profile.incorporation_stage ?? null,
-      turnoverBand: profile.turnover_band ?? null,
-      employeeCountBand: profile.employee_count_band ?? null,
-      hasPhysicalEstablishment: profile.has_physical_establishment ?? null,
-      premisesStatus: profile.premises_status ?? null,
-      usesContractors: profile.uses_contractors ?? null,
-      handlesPersonalData: profile.handles_personal_data ?? null,
-      operatingStateCodes: profile.operating_state_codes ?? null,
-      operatesMultipleStates: profile.operates_multiple_states ?? null,
-      importsGoodsServices: profile.imports_goods_services ?? null,
-      exportsGoodsServices: profile.exports_goods_services ?? null,
-      complianceAnswers: profile.answers || {},
-      complianceDateAnswers: profile.date_answers || {},
-      complianceProfileVersion: profile.profile_version || 2,
-    };
-    setBusinesses(current => current.map(business => business.id === businessId ? { ...business, ...patch } : business));
-    setActiveBusinessProfile(current => current?.id === businessId ? { ...current, ...patch } : current);
-  }, []);
 
   const handleProfileSaved = useCallback((profile) => {
     setUserProfile({ ...EMPTY_USER_PROFILE, ...profile });
@@ -710,10 +658,7 @@ function App({ initialAuthMode = 'signin' } = {}) {
             assumptions: streamed.assumptions || [],
             missingInputs: streamed.missing_inputs || [],
             conflicts: streamed.conflicts || [],
-            coverage: streamed.coverage || {},
             effectiveDate: streamed.effective_date,
-            profileVersion: streamed.profile_version,
-            escalation: streamed.escalation,
             suggestedActions: streamed.suggested_actions || [],
           }]);
         },
@@ -734,10 +679,7 @@ function App({ initialAuthMode = 'signin' } = {}) {
         assumptions: data.assumptions || [],
         missingInputs: data.missing_inputs || [],
         conflicts: data.conflicts || [],
-        coverage: data.coverage || {},
         effectiveDate: data.effective_date,
-        profileVersion: data.profile_version,
-        escalation: data.escalation,
         suggestedActions: data.suggested_actions || [],
       };
       const finalMessages = [...updatedMessages, aiMsg];
@@ -1048,7 +990,6 @@ function App({ initialAuthMode = 'signin' } = {}) {
         onToggleCollapse={() => setSidebarCollapsed(prev => !prev)}
         session={session}
         onSignOut={handleSignOut}
-        isReviewer={reviewerRoles.length > 0}
       />
 
       <main id="main-content" className="main-content" tabIndex="-1">
@@ -1059,11 +1000,6 @@ function App({ initialAuthMode = 'signin' } = {}) {
           profile={userProfile}
           onNewChat={handleNewChat}
         />
-        {apiWakingMessage && !persistenceMessage && (
-          <div className="persistence-banner notice" role="status" aria-live="polite">
-            <span>{apiWakingMessage}</span>
-          </div>
-        )}
         {persistenceMessage && (
           <div className={`persistence-banner ${persistenceStatus === 'unavailable' ? 'error' : 'notice'}`} role={persistenceStatus === 'unavailable' ? 'alert' : 'status'}>
             <span>{persistenceMessage}</span>
@@ -1181,7 +1117,7 @@ function App({ initialAuthMode = 'signin' } = {}) {
                               )}
                               {msg.citations?.length > 0 && (
                                 <div className="citation-list" aria-label="Answer evidence">
-                                  <div className="citation-heading">{msg.citations.some(citation => citation.source_kind === 'official') ? 'Reviewed official evidence' : 'Sources from your documents (private evidence)'}</div>
+                                  <div className="citation-heading">Sources from your documents (private evidence)</div>
                                   <ol>
                                     {msg.citations.map((citation, citationIndex) => (
                                       <li key={`${citation.evidence_id || citation.document_id || citationIndex}-${citation.page_number || citationIndex}`}>
@@ -1199,13 +1135,6 @@ function App({ initialAuthMode = 'signin' } = {}) {
                                   </ol>
                                 </div>
                               )}
-                              {msg.escalation && (
-                                <div className="escalation-brief">
-                                  <strong>Professional brief: {msg.escalation.recommended_role}</strong>
-                                  <p>{msg.escalation.reason}</p>
-                                  {msg.escalation.briefing?.length > 0 && <ul>{msg.escalation.briefing.map(item => <li key={item}>{item}</li>)}</ul>}
-                                </div>
-                              )}
                               {msg.grounding === 'insufficient' && (
                                 <p className="grounding-warning" role="status">
                                   Retrieved document context is missing source metadata. Treat this answer as unverified and check the original file.
@@ -1216,7 +1145,7 @@ function App({ initialAuthMode = 'signin' } = {}) {
                                   Try again
                                 </button>
                               )}
-                              <p className="answer-disclaimer">{msg.evidenceStatus === 'verified' ? 'Limited to the reviewed evidence and confirmed business facts.' : msg.answerMode === 'user_document_analysis' ? 'Private document evidence; current legal requirements need separate verification.' : 'General guidance. Verify legal and tax specifics before acting.'}</p>
+                              <p className="answer-disclaimer">{msg.answerMode === 'user_document_analysis' ? 'Private document evidence; current legal requirements need separate verification.' : 'General guidance. Verify legal and tax specifics before acting.'}</p>
                               <ActionSuggestions actions={msg.suggestedActions} businesses={businesses} defaultBusinessId={activeBusinessId}
                                 onCreateBusiness={createMinimalBusiness} onSave={(action, changes) => saveSuggestedAction(msg, action, changes)}
                                 onOpenTask={task => { handleSelectBusiness(task.business_id, businesses.find(business => business.id === task.business_id)); setCurrentView('workflow'); }} />
@@ -1373,21 +1302,16 @@ function App({ initialAuthMode = 'signin' } = {}) {
           ) : currentView === 'workflow' ? (
             <motion.div key="workflow" className="panel-view" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
               <Suspense fallback={<PanelFallback />}>
-                <WorkflowDashboard
+                <ActionPlan
                   session={session}
                   apiUrl={apiUrl}
                   businesses={businesses}
                   activeBusinessId={activeBusinessId}
-                  onSelectBusiness={handleSelectBusiness}
                   onGoToBusinesses={() => setCurrentView('businesses')}
-                  onComplianceProfileUpdated={handleComplianceProfileUpdated}
+                  onNavigate={setCurrentView}
                   onOpenConversation={handleSelectConversation}
                 />
               </Suspense>
-            </motion.div>
-          ) : currentView === 'review' && reviewerRoles.length > 0 ? (
-            <motion.div key="review" className="panel-view" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-              <Suspense fallback={<PanelFallback />}><ReviewerConsole session={session} apiUrl={apiUrl} reviewerRoles={reviewerRoles} /></Suspense>
             </motion.div>
           ) : currentView === 'settings' ? (
             <motion.div key="settings" className="panel-view" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>

@@ -1,5 +1,5 @@
 import { supabase, getUserData } from './supabase';
-import { INDUSTRY_CODE_BY_LABEL, INDUSTRY_LABEL_BY_CODE } from './complianceCatalog';
+import { INDUSTRY_CODE_BY_LABEL, INDUSTRY_LABEL_BY_CODE } from './businessIndustries';
 
 /**
  * Normalized persistence for the post-cutover schema.
@@ -69,7 +69,7 @@ function parseJson(value, fallback) {
   }
 }
 
-export function businessRowToProfile(row, complianceProfile = null) {
+export function businessRowToProfile(row) {
   if (!row) return null;
   const state = STATE_NAMES[row.state_code] || row.state_code || '';
   const statusMap = { planning: 'Planning', registered: 'Registered', operating: 'Operating', on_hold: 'On Hold' };
@@ -84,23 +84,6 @@ export function businessRowToProfile(row, complianceProfile = null) {
     description: row.metadata?.description || '',
     createdAt: row.created_at ? new Date(row.created_at).toLocaleDateString('en-IN') : '',
     updatedAt: row.updated_at,
-    regulatedActivities: complianceProfile?.regulated_activities ?? null,
-    gstRegistrationStatus: complianceProfile?.gst_registration_status ?? null,
-    gstScheme: complianceProfile?.gst_scheme ?? null,
-    incorporationStage: complianceProfile?.incorporation_stage ?? null,
-    turnoverBand: complianceProfile?.turnover_band ?? null,
-    employeeCountBand: complianceProfile?.employee_count_band ?? null,
-    hasPhysicalEstablishment: complianceProfile?.has_physical_establishment ?? null,
-    premisesStatus: complianceProfile?.premises_status ?? null,
-    usesContractors: complianceProfile?.uses_contractors ?? null,
-    handlesPersonalData: complianceProfile?.handles_personal_data ?? null,
-    operatingStateCodes: complianceProfile?.operating_state_codes ?? null,
-    operatesMultipleStates: complianceProfile?.operates_multiple_states ?? null,
-    importsGoodsServices: complianceProfile?.imports_goods_services ?? null,
-    exportsGoodsServices: complianceProfile?.exports_goods_services ?? null,
-    complianceAnswers: complianceProfile?.answers || {},
-    complianceDateAnswers: complianceProfile?.date_answers || {},
-    complianceProfileVersion: complianceProfile?.profile_version || 2,
   };
 }
 
@@ -121,14 +104,9 @@ export function businessProfileToRow(profile, ownerId) {
 }
 
 export async function listBusinesses() {
-  const [{ data, error }, { data: profiles, error: profileError }] = await Promise.all([
-    supabase.from('businesses').select('*').order('updated_at', { ascending: false }),
-    supabase.from('business_compliance_profiles').select('*'),
-  ]);
+  const { data, error } = await supabase.from('businesses').select('*').order('updated_at', { ascending: false });
   if (error) throwPersistenceError(error, 'Business profiles are unavailable until the core schema is applied.');
-  if (profileError) throwPersistenceError(profileError, 'Compliance profiles are unavailable until migration 0006 is applied.');
-  const profileMap = new Map((profiles || []).map(profile => [profile.business_id, profile]));
-  return (data || []).map(row => businessRowToProfile(row, profileMap.get(row.id)));
+  return (data || []).map(row => businessRowToProfile(row));
 }
 
 export async function saveBusiness(profile, ownerId) {
@@ -136,50 +114,7 @@ export async function saveBusiness(profile, ownerId) {
   if (!payload.legal_name) throw new CorePersistenceError('Business name is required.');
   const { data, error } = await supabase.from('businesses').upsert(payload, { onConflict: 'id' }).select('*').single();
   if (error) throwPersistenceError(error, 'The business profile could not be saved.');
-  const compliancePayload = {
-    business_id: data.id,
-    owner_id: ownerId,
-    profile_version: 2,
-    regulated_activities: profile.regulatedActivities ?? null,
-    gst_registration_status: profile.gstRegistrationStatus ?? null,
-    gst_scheme: profile.gstScheme ?? null,
-    incorporation_stage: profile.incorporationStage ?? null,
-    turnover_band: profile.turnoverBand ?? null,
-    employee_count_band: profile.employeeCountBand ?? null,
-    has_physical_establishment: profile.hasPhysicalEstablishment ?? null,
-    premises_status: profile.premisesStatus ?? null,
-    uses_contractors: profile.usesContractors ?? null,
-    handles_personal_data: profile.handlesPersonalData ?? null,
-    operating_state_codes: profile.operatingStateCodes ?? null,
-    operates_multiple_states: profile.operatesMultipleStates ?? null,
-    imports_goods_services: profile.importsGoodsServices ?? null,
-    exports_goods_services: profile.exportsGoodsServices ?? null,
-    answers: profile.complianceAnswers || {},
-    date_answers: profile.complianceDateAnswers || {},
-  };
-  const { data: complianceData, error: complianceError } = await supabase
-    .from('business_compliance_profiles')
-    .upsert(compliancePayload, { onConflict: 'business_id' })
-    .select('*')
-    .single();
-  if (complianceError) {
-    const legacyPayload = {
-      business_id: data.id, owner_id: ownerId, profile_version: 1,
-      regulated_activities: profile.regulatedActivities ?? null,
-      gst_registration_status: profile.gstRegistrationStatus ?? null,
-      turnover_band: profile.turnoverBand ?? null,
-      employee_count_band: profile.employeeCountBand ?? null,
-      has_physical_establishment: profile.hasPhysicalEstablishment ?? null,
-      operates_multiple_states: profile.operatesMultipleStates ?? null,
-      imports_goods_services: profile.importsGoodsServices ?? null,
-      exports_goods_services: profile.exportsGoodsServices ?? null,
-      answers: profile.complianceAnswers || {},
-    };
-    const { data: legacyData, error: legacyError } = await supabase.from('business_compliance_profiles').upsert(legacyPayload, { onConflict: 'business_id' }).select('*').single();
-    if (legacyError) throwPersistenceError(legacyError, 'The business compliance profile could not be saved.');
-    return businessRowToProfile(data, legacyData);
-  }
-  return businessRowToProfile(data, complianceData);
+  return businessRowToProfile(data);
 }
 
 export async function deleteBusiness(id) {

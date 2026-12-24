@@ -105,7 +105,7 @@ test("workflow events preserve anonymous correlation and reject private payloads
   const repairedEvents = await page.evaluate(async () => {
     const { captureEvent } = await import('/src/lib/observability.js');
     for (const name of ['chat_retry','conversation_exported','workflow_reminder_created','compliance_profile_answered']) captureEvent(name);
-    return window.workflowEvents.slice(-4).map(event => event.name);
+    return window.workflowEvents.slice(-3).map(event => event.name);
   });
-  expect(repairedEvents).toEqual(['chat_retry','conversation_exported','workflow_reminder_created','compliance_profile_answered']);
+  expect(repairedEvents).toEqual(['chat_retry','conversation_exported','workflow_reminder_created']);
 });

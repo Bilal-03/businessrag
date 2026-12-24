@@ -1,47 +1,28 @@
 import { test, expect } from '@playwright/test';
 import { BUSINESSES, openAuthenticatedApp } from './fixtures';
 
-test('shows only current reviewed source obligations with citations', async ({ page }) => {
+test('opens Action Plan in All businesses scope with filters and business badge', async ({ page }) => {
   await openAuthenticatedApp(page);
-  await page.getByRole('button', { name: 'Compliance Plan' }).click();
-  await page.getByLabel('Select business workspace').selectOption(BUSINESSES[0].id);
+  await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Action Plan' })).toBeVisible();
 
-  await expect(page.getByRole('heading', { name: 'Published obligations' })).toBeVisible();
-  await expect(page.getByText('Food business registration or licence (FSSAI)')).toBeVisible();
-  await expect(page.getByText('Source citation')).toBeVisible();
-  await expect(page.getByText('Pending review source must stay hidden')).not.toBeVisible();
-  await expect(page.getByText('Expired source must stay hidden')).not.toBeVisible();
+  const businessSelect = page.getByLabel('Filter by business workspace');
+  await expect(businessSelect).toHaveValue('');
+  await expect(page.getByText('Review GST filing')).toBeVisible();
+  await expect(page.locator('.task-badge-business')).toContainText('Acme Courier Services');
+
+  await page.getByLabel('Filter by source').selectOption('document');
+  await expect(page.getByText('No actions match the selected filters.')).toBeVisible();
+  await page.getByRole('button', { name: 'Show all' }).click();
+  await expect(page.getByText('Review GST filing')).toBeVisible();
 });
 
-test('does not leak food obligations when switching to a Technology/IT business', async ({ page }) => {
+test('switches business context, creates, edits inline, and deletes an action safely', async ({ page }) => {
   await openAuthenticatedApp(page);
-  await page.getByRole('button', { name: 'Compliance Plan' }).click();
-  const businessSelect = page.getByLabel('Select business workspace');
-  await businessSelect.selectOption(BUSINESSES[0].id);
-  await expect(page.getByText('Food business registration or licence (FSSAI)')).toBeVisible();
-  await businessSelect.selectOption(BUSINESSES[1].id);
-  await expect(page.getByText('Food business registration or licence (FSSAI)')).not.toBeVisible();
-  await expect(page.getByText('Delhi Shops and Establishments employment requirements')).toBeVisible();
-});
+  await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Action Plan' })).toBeVisible();
 
-test('keeps unknown GST hidden until the questionnaire is answered', async ({ page }) => {
-  await openAuthenticatedApp(page);
-  await page.getByRole('button', { name: 'Compliance Plan' }).click();
-  await page.getByLabel('Select business workspace').selectOption(BUSINESSES[1].id);
-  await expect(page.getByRole('heading', { name: 'Needs your input' })).toBeVisible();
-  await expect(page.getByText('GSTR-3B return (where applicable)')).not.toBeVisible();
-  await page.getByLabel('Is this business registered for GST?').selectOption('registered');
-  await expect(page.getByText('GSTR-3B return (where applicable)')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Needs your input' })).not.toBeVisible();
-});
-
-test('switches business context and manages a compliance task safely', async ({ page }) => {
-  await openAuthenticatedApp(page);
-  await page.getByRole('button', { name: 'Compliance Plan' }).click();
-  await expect(page.getByRole('heading', { name: 'Compliance Plan' })).toBeVisible();
-
-  const businessSelect = page.getByLabel('Select business workspace');
-  await expect(businessSelect).toBeVisible();
+  const businessSelect = page.getByLabel('Filter by business workspace');
   await expect(businessSelect.locator('option')).toHaveCount(BUSINESSES.length + 1);
   await businessSelect.selectOption(BUSINESSES[1].id);
   await expect(businessSelect).toHaveValue(BUSINESSES[1].id);
@@ -50,6 +31,11 @@ test('switches business context and manages a compliance task safely', async ({ 
   await page.getByRole('button', { name: 'Add task' }).click();
   await expect(page.getByText('Confirm courier insurance renewal')).toBeVisible();
 
+  await page.getByRole('button', { name: 'Edit task Confirm courier insurance renewal' }).click();
+  await page.getByLabel('Edit title for Confirm courier insurance renewal').fill('Verify courier policy dates');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Verify courier policy dates')).toBeVisible();
+
   const deleteButton = page.getByRole('button', { name: 'Delete task Review GST filing' });
   await deleteButton.click();
   await expect(page.getByRole('button', { name: 'Confirm deletion of task Review GST filing' })).toBeVisible();
@@ -57,10 +43,36 @@ test('switches business context and manages a compliance task safely', async ({ 
   await expect(page.getByText('Review GST filing')).not.toBeVisible();
 });
 
-test('keeps navigation usable on a mobile viewport', async ({ page }) => {
+test('supports keyboard-accessible Reminders tab with real task titles', async ({ page }) => {
+  await openAuthenticatedApp(page);
+  await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
+
+  const actionsTab = page.getByRole('tab', { name: /Actions/ });
+  const remindersTab = page.getByRole('tab', { name: /Reminders/ });
+  await expect(actionsTab).toHaveAttribute('aria-selected', 'true');
+  await actionsTab.focus();
+  await actionsTab.press('ArrowRight');
+  await expect(remindersTab).toHaveAttribute('aria-selected', 'true');
+
+  const taskSelect = page.getByLabel('Link to action');
+  await expect(taskSelect.locator('option', { hasText: 'Review GST filing' })).toHaveCount(1);
+  await expect(taskSelect.locator('option', { hasText: 'Task 1' })).toHaveCount(0);
+
+  await page.getByLabel('Reminder title').fill('Follow up on GST filing');
+  await taskSelect.selectOption('44444444-4444-4444-8444-444444444444');
+  await page.getByLabel('Reminder date and time').fill('2026-10-01T10:00');
+  await page.getByRole('button', { name: 'Add reminder' }).click();
+  await expect(page.getByText('Follow up on GST filing')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Dismiss reminder Follow up on GST filing' }).click();
+  await expect(page.getByText('Follow up on GST filing')).not.toBeVisible();
+});
+
+test('keeps navigation usable on a mobile viewport with Actions in bottom bar', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openAuthenticatedApp(page);
 
+  await expect(page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Action Plan' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
   await page.getByRole('button', { name: 'Open navigation' }).click();
   const primaryNavigation = page.getByRole('navigation', { name: 'Primary navigation' });

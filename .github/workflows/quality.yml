@@ -46,15 +46,6 @@ jobs:
         working-directory: .
         run: bash scripts/validate_migrations.sh
 
-      - name: Validate compliance source catalog and applicability rules
-        run: PYTHONPATH=. python ../scripts/validate_source_catalog.py ../supabase/seed/obligations.csv
-
-      - name: Verify trust evaluation manifest
-        run: |
-          test "$(wc -l < ../evals/trust_scenarios.jsonl)" -eq 1000
-          python ../scripts/generate_trust_evaluations.py
-          git diff --exit-code -- ../evals/trust_scenarios.jsonl
-
   frontend:
     name: Frontend lint, build, and browser smoke tests
     runs-on: ubuntu-latest

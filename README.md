@@ -46,10 +46,10 @@ The signed-in workflow adds explicit source selection, editable evidence-linked 
 | **Workspace, authentication, and persistence** | Implemented with Supabase Auth, normalized owner-scoped tables, RLS, profile sync, and conversation history. |
 | **Chat and evidence** | Implemented with Gemini, explicit business/document context, streaming progress, citations, evidence states, and fallback handling. |
 | **Document workflow** | Implemented with PDF validation, owner-scoped inventory, synchronous processing, optional Redis-backed async ingestion, progress tracking, and cleanup. |
-| **Compliance Plan** | Implemented as a business-scoped, applicability-aware workflow; the published source slice is deliberately limited. |
-| **Review and governance** | Implemented with source/claim lifecycles, qualified-review roles, conflict handling, change events, publication gates, and audit history. |
-| **Quality and accessibility** | Repository checks cover backend tests, frontend lint/build, Chromium smoke tests, 12 accessibility checks, and desktop/tablet/mobile visual baselines. |
-| **Production status** | Active educational beta. Staging migration/RLS verification and domain-owner approval remain required before expanding the compliance catalog. |
+| **Action Plan** | Implemented with an All-businesses or per-business filter, status/overdue/source filters, inline editing, document-evidence links, notes/history, and tabbed reminders. |
+| **Chat modes** | Two modes: Document analysis (private uploaded PDFs with citations and suggested actions) and General business guidance (with optional core business context). |
+| **Quality and accessibility** | Repository checks cover backend tests, frontend lint/build, Chromium smoke tests, accessibility checks, and desktop/tablet/mobile visual baselines. |
+| **Production status** | Active educational beta focused on the document-to-action workflow. |
 
 ## Contents
 
@@ -73,7 +73,7 @@ The signed-in workflow adds explicit source selection, editable evidence-linked 
 
 ## What it is
 
-BizGuide AI is a source-aware workspace for people building and operating businesses in India. It combines a conversational assistant with business profiles, private document context, a compliance planning surface, and a review workflow for source-backed claims.
+BizGuide AI is a source-aware workspace for people building and operating businesses in India. It combines a conversational assistant with business profiles, private document context, and an Action Plan for confirmed next steps and reminders.
 
 The central product decision is simple: context is explicit. A question is answered without silently attaching a business profile or uploaded file. When a user selects context, the answer discloses which context was used and exposes the supporting evidence available to the system.
 
@@ -92,10 +92,9 @@ The central product decision is simple: context is explicit. A question is answe
 | --- | --- |
 | **Dashboard** | Shows the active workspace, business context, source inventory, and next actions. |
 | **Ask BizGuide** | Provides independent, business-context, or uploaded-document answers with streaming progress and trust metadata. |
-| **Businesses** | Stores owner-scoped profiles, jurisdictions, industries, regulated activities, GST facts, workforce bands, and other applicability inputs. |
+| **Businesses** | Stores owner-scoped core business profiles (name, entity type, industry, state, status, and description) as optional context for chat and saved actions. |
 | **Source Library** | Uploads and inventories private PDFs, tracks processing progress, and keeps documents scoped to their owner and optional business. |
-| **Compliance Plan** | Matches published, reviewed obligations to a business profile, explains applicability, surfaces coverage gaps, and supports task planning. |
-| **Review Desk** | Gives assigned reviewers and catalog administrators a lifecycle for claims, sources, conflicts, change events, and audit history. |
+| **Action Plan** | Tracks confirmed document-based actions and manual tasks across all businesses or one workspace, with filters, inline editing, evidence snapshots, notes/history, and a Reminders tab. |
 | **Conversation History** | Persists signed-in conversations, normalized messages, and document citations behind Supabase Row Level Security. |
 | **Settings** | Manages the profile, API target, appearance preferences, and local workspace controls. |
 
@@ -122,10 +121,8 @@ BizGuide separates helpfulness from certainty. The assistant may provide general
 
 | Mode | Meaning |
 | --- | --- |
-| **General business guidance** | A Gemini answer without the selected business profile or uploaded-document context. |
-| **Reviewed compliance** | A business-scoped answer using current, published, reviewed evidence that passed applicability and freshness gates. |
-| **User document analysis** | An answer grounded in the user’s selected private documents. Uploaded files are evidence for that user, not official authority. |
-| **Professional escalation** | A structured brief that recommends the kind of professional review a question may need. |
+| **General business guidance** | A Gemini answer with optional user-provided business profile context (no uploaded-document evidence). |
+| **User document analysis** | An answer grounded in the user’s selected private documents with citations and editable suggested actions. Uploaded files are evidence for that user, not official authority. |
 
 ### Safeguards
 
@@ -311,10 +308,9 @@ All `/api/*` routes except health-style probes require a Supabase bearer token. 
 | `GET` | `/api/documents` | List owner-scoped document inventory. |
 | `GET` | `/api/documents/{document_id}/status` | Read document/job progress and failure state. |
 | `DELETE` | `/api/documents/{document_id}` | Delete the document, storage object, and indexed vectors. |
-| `GET` | `/api/workflow/plan` | Read the business-scoped compliance plan and coverage. |
-| `GET/POST/PATCH/DELETE` | `/api/workflow/tasks` | Manage planning tasks and their status. |
+| `GET/POST/PATCH/DELETE` | `/api/workflow/tasks` | List (all businesses or filtered by `business_id`), create, edit, and delete action items. |
 | `GET/POST/PATCH/DELETE` | `/api/workflow/reminders` | Manage reminder schedules and delivery state. |
-| `GET/POST/PATCH` | `/api/review/*` | Role-protected source, claim, conflict, assignment, and audit workflows. |
+| `GET` | `/api/workflow/summary` | Read task and active reminder counts (all businesses or filtered by `business_id`). |
 | `GET` | `/health` | Liveness probe that does not contact external providers. |
 | `GET` | `/ready` | Readiness probe with async-worker configuration checks. |
 | `GET` | `/metrics` | Optional privacy-safe process and trust-outcome counters. |
@@ -355,46 +351,19 @@ The response contract is versioned (`schema_version: 2`) and includes the answer
 
 Live browser data is stored in normalized Supabase tables behind RLS. On first load after the persistence cutover, the app migrates valid legacy business and conversation records once; stale checklist state and browser-only upload history are intentionally not imported.
 
-## Data and source governance
+## Database migrations
 
-The repository treats compliance content as a controlled publication pipeline rather than a static checklist.
-
-### Source lifecycle
-
-1. Capture an official source and immutable snapshot.
-2. Extract pinpoint passages and record effective dates, hashes, and fetch health.
-3. Draft claims and applicability rules against those passages.
-4. Assign the appropriate qualified reviewer role: CA, CS, lawyer, sector specialist, or catalog administrator.
-5. Approve and publish only when the review and evidence gates pass.
-6. Monitor source changes; quarantine affected claims until the change is resolved.
-
-The initial source catalog is deliberately narrow:
-
-| Scope | Source | State |
-| --- | --- | --- |
-| India | [FSSAI licensing](https://fssai.gov.in/cms/licensing.php) | Published reviewed slice |
-| India | [CBIC CGST Rules, 2017](https://cbic-gst.gov.in/pdf/10112020_CGST-Rules-2017_Part-A_Rules.pdf) | Published reviewed slice |
-| Delhi | [Delhi Labour inspectorate](https://labour.delhi.gov.in/labour/inspectorate) | Published reviewed slice |
-| Maharashtra | [Maharashtra Shops and Establishments Act, 2017](https://mahakamgar.maharashtra.gov.in/Site/Upload/Pdf/Shops_Establishment_Regulation_of_Employment_Conditions_Eng_27.02.2018.pdf) | Reviewed, not yet published |
-
-Only records that are published, current for the requested date, cited, officially sourced, review-owned, and within their effective window may reach the user-facing Compliance Plan. If the schema or evidence is unavailable, the product fails closed and shows the coverage gap.
-
-Read the detailed [source catalog guide](docs/P2_04_SOURCE_CATALOG.md), [trusted release controls](docs/TRUSTED_BIZGUIDE_RELEASE.md), and [implementation status](IMPLEMENTATION_STATUS.md) before changing the publication pipeline.
-
-### Useful data commands
+Historical migrations in `supabase/migrations/` are kept intact and additive so existing Supabase environments stay compatible. Apply migrations in filename order through `20261109160233_document_action_workflow.sql`. Validate with a staging project before any production rollout.
 
 ```bash
-python scripts/validate_source_catalog.py supabase/seed/obligations.csv
 bash scripts/validate_migrations.sh
-python scripts/monitor_sources.py
-python scripts/check_release_gates.py
 ```
 
-Apply migrations in filename order through `20261109160233_document_action_workflow.sql`. Validate with a staging project before any production rollout.
+The earlier statutory Compliance Plan, Reviewer Desk, obligation catalog scripts, and `reviewed_compliance` chat mode were removed from the active app to keep BizGuide focused on the document → evidence → Action Plan loop.
 
 ## Quality checks
 
-Backend tests, frontend lint/build, migration validation, source-catalog validation, trust-manifest integrity, and functional Chromium smoke tests run in [GitHub Actions](.github/workflows/quality.yml) on pushes and pull requests targeting `main`. Accessibility and visual regression suites are available locally as additional release evidence.
+Backend tests, frontend lint/build, migration validation, and functional Chromium smoke tests run in [GitHub Actions](.github/workflows/quality.yml) on pushes and pull requests targeting `main`. Accessibility and visual regression suites are available locally as additional release evidence.
 
 ### Backend
 
@@ -432,10 +401,7 @@ The final artifact is `artifacts/bizguide-ai-portfolio-demo.webm`. Run `npm run 
 Before a production promotion, also run:
 
 ```bash
-python scripts/validate_source_catalog.py supabase/seed/obligations.csv
 bash scripts/validate_migrations.sh
-python scripts/generate_trust_evaluations.py
-python scripts/check_release_gates.py
 git diff --check
 ```
 
@@ -454,7 +420,6 @@ git diff --check
 - Configure the frontend `VITE_API_URL`, Supabase URL, and anonymous key in Vercel.
 - Keep Gemini, Pinecone, JWT, admin, and Supabase service-role keys on Render only.
 - Apply all Supabase migrations in order and verify RLS using unrelated test users.
-- Run the source-catalog validator and release-gate command before publishing reviewed content.
 - If async ingestion is enabled, configure a private Storage bucket, `SUPABASE_SERVICE_ROLE_KEY`, Redis, and the worker lease/retry settings.
 - Expect a cold start on the Render free tier after inactivity; `/health` is intentionally lightweight.
 - Confirm Vercel’s CSP, HSTS, clickjacking, MIME-sniffing, referrer, permissions, and COOP headers remain intact through `web/vercel.json`.
@@ -468,18 +433,17 @@ businessrag/
 │   ├── config.py                # Server-side settings and environment loading
 │   ├── requirements.txt
 │   ├── src/
-│   │   ├── routes/              # Chat, documents, workflow, knowledge/review, health
-│   │   ├── trust/               # Classification, evidence gates, response assembly
+│   │   ├── routes/              # Chat (+ feedback), documents, workflow (tasks/reminders), health
+│   │   ├── trust/               # Document-analysis and general-guidance response assembly
 │   │   ├── retrieval/           # Owner/business-scoped document retrieval
 │   │   ├── ingestion/           # PDF jobs, queue worker, storage lifecycle
-│   │   ├── compliance/          # Applicability and due-date logic
 │   │   ├── contracts/           # Pydantic request/response contracts
 │   │   └── integrations/        # Supabase and provider clients
 │   └── tests/                   # Backend contract, trust, workflow, and document tests
 ├── web/
 │   ├── src/
 │   │   ├── App.jsx              # Workspace routing, chat, persistence orchestration
-│   │   ├── components/          # Sidebar, workspace, source, workflow, review, settings UI
+│   │   ├── components/          # Sidebar, workspace, source, Action Plan, settings UI
 │   │   ├── lib/                 # Supabase, persistence, document jobs, observability
 │   │   ├── App.css              # Component and responsive styles
 │   │   └── index.css            # Global tokens and accessibility defaults
@@ -487,11 +451,10 @@ businessrag/
 │   ├── public/                  # Product logo, icon, and brand assets
 │   └── package.json
 ├── supabase/
-│   ├── migrations/              # Ordered schema, RLS, review, and workflow migrations
-│   └── seed/obligations.csv     # Controlled source-backed obligation manifest
-├── docs/                        # Rollout, accessibility, observability, and source guides
-├── evals/                       # Generated trust-evaluation scenarios
-├── scripts/                     # Validators, monitoring, migration, and release tooling
+│   └── migrations/              # Ordered additive schema and RLS migrations
+├── docs/                        # Rollout, accessibility, observability, and case-study guides
+├── evals/                       # Document-workflow evaluation cases
+├── scripts/                     # Migration validation and workflow summary tooling
 ├── .github/workflows/quality.yml
 ├── .env.example
 └── README.md
@@ -499,19 +462,11 @@ businessrag/
 
 ## Roadmap and current limits
 
-### Next external gates
+- Complete the live-model semantic evaluation gate for the 30-case document-workflow dataset (`evals/document_workflow_cases.json`).
+- Validate the document-to-action workflow directly with first-time service founders.
+- Keep private document evidence clearly distinct from official legal or tax advice.
 
-- Apply migrations `0004` and `0005` in staging and verify authenticated RLS reads, central/state jurisdiction behavior, and publish-state filtering.
-- Complete domain-owner review and coverage for India, Delhi, Maharashtra, and additional industries before any broad compliance claim.
-- Complete the 1,000-case trust evaluation review, security/backup drills, and representative SME pilot described in the release controls.
-
-### Planned product expansion
-
-- Add Telugu and Tamil support after the English trust contract is fully reviewed.
-- Add business document templates such as MOA, AOA, and MoU.
-- Consider a React Native mobile client after the web workflow and source catalog are mature.
-
-The product is intentionally not a complete India-wide legal database, does not infer applicability from a business name alone, and does not endorse a provider. Unsupported or incomplete coverage should remain visible to the user.
+The product is intentionally not a legal database, does not infer legal obligations from a business name or uploaded file, and does not endorse a provider.
 
 ## Contributing
 

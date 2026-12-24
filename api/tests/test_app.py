@@ -135,14 +135,14 @@ def test_rate_limiter_returns_retry_after_when_limit_is_reached():
     assert retry_after >= 1
 
 
-def test_chat_stream_emits_progress_verified_result_and_done_event(monkeypatch):
+def test_chat_stream_emits_progress_result_and_done_event(monkeypatch):
     async def fake_build(*args, **kwargs):
         return ChatResponse(
-            answer="Grounded answer from reviewed evidence.",
-            answer_mode="reviewed_compliance",
-            evidence_status="verified",
+            answer="Grounded answer from your document.",
+            answer_mode="user_document_analysis",
+            evidence_status="partially_supported",
             effective_date="2026-08-13",
-            agent_type="Legal Agent",
+            agent_type="General Agent",
             grounding="document",
         )
 
@@ -156,6 +156,6 @@ def test_chat_stream_emits_progress_verified_result_and_done_event(monkeypatch):
     assert response.status_code == 200
     assert "event: status" in response.text
     assert "event: result" in response.text
-    assert '"evidence_status": "verified"' in response.text
-    assert "Grounded answer from reviewed evidence" in response.text
+    assert '"evidence_status": "partially_supported"' in response.text
+    assert "Grounded answer from your document" in response.text
     assert "event: done" in response.text

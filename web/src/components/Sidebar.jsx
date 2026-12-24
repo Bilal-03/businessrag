@@ -1,19 +1,19 @@
 import React, { useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, Folder, UploadCloud, ClipboardCheck, Settings, Plus, MessageSquare, Trash2, Menu, X, LogOut, ShieldCheck, History } from 'lucide-react';
+import { LayoutDashboard, Folder, UploadCloud, ClipboardCheck, Settings, Plus, MessageSquare, Trash2, Menu, X, LogOut, History } from 'lucide-react';
 import Logo from './Logo';
 import { formatConversationTitle } from '../lib/formatTitle';
 
 const NAV_ITEMS = [
-  { id: 'dashboard',  label: 'Dashboard',          shortLabel: 'Home',    icon: LayoutDashboard },
-  { id: 'chat',       label: 'Ask BizGuide',        shortLabel: 'Chat',    icon: MessageSquare },
-  { id: 'businesses', label: 'Businesses',          shortLabel: 'Business', icon: Folder },
-  { id: 'upload',     label: 'Source Library',      shortLabel: 'Sources', icon: UploadCloud },
-  { id: 'workflow',   label: 'Compliance Plan',     shortLabel: 'Plan',    icon: ClipboardCheck },
-  { id: 'history',    label: 'Conversation History', shortLabel: 'History', icon: History },
+  { id: 'dashboard',  label: 'Dashboard',            shortLabel: 'Home',     icon: LayoutDashboard },
+  { id: 'chat',       label: 'Ask BizGuide',          shortLabel: 'Chat',     icon: MessageSquare },
+  { id: 'businesses', label: 'Businesses',            shortLabel: 'Business', icon: Folder },
+  { id: 'upload',     label: 'Source Library',        shortLabel: 'Sources',  icon: UploadCloud },
+  { id: 'workflow',   label: 'Action Plan',           shortLabel: 'Actions',  icon: ClipboardCheck },
+  { id: 'history',    label: 'Conversation History',  shortLabel: 'History',  icon: History },
 ];
 
-const MOBILE_NAV_ITEMS = NAV_ITEMS.filter(item => ['dashboard', 'chat', 'upload', 'history'].includes(item.id));
+const MOBILE_NAV_ITEMS = NAV_ITEMS.filter(item => ['dashboard', 'chat', 'upload', 'workflow'].includes(item.id));
 
 const Sidebar = ({
   currentView,
@@ -27,9 +27,8 @@ const Sidebar = ({
   onToggleCollapse,
   session,
   onSignOut,
-  isReviewer = false,
 }) => {
-  const navItems = isReviewer ? [...NAV_ITEMS, { id: 'review', label: 'Review Desk', shortLabel: 'Review', icon: ShieldCheck }] : NAV_ITEMS;
+  const navItems = NAV_ITEMS;
   const recentConvos = (conversations || []).slice(0, 8);
   const conversationActivationRef = useRef(false);
   const isMobile = () => window.matchMedia('(max-width: 767px)').matches;

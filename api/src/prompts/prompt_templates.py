@@ -24,7 +24,6 @@ def build_agent_prompt(
     agent_type: str,
     context_text: str = "",
     business_context_text: str = "",
-    official_context_text: str = "",
 ) -> str:
     """Build the Gemini prompt with only the context explicitly selected by the user."""
     base_prompt = AGENT_SYSTEM_PROMPTS.get(agent_type, AGENT_SYSTEM_PROMPTS["General Agent"])
@@ -40,13 +39,6 @@ def build_agent_prompt(
             "The user explicitly selected this business profile for this question. Use it to tailor the answer; "
             "it is user-provided context, not official legal authority.\n"
             f"{business_context_text}\n</selected_business_context>"
-        )
-    if official_context_text:
-        sections.append(
-            "<reviewed_official_context>\n"
-            "These reviewed official evidence excerpts are the strongest available support for current legal or "
-            "tax specifics. Use only what they support and do not extend them to unsupported claims.\n"
-            f"{official_context_text}\n</reviewed_official_context>"
         )
     if context_text:
         sections.append(

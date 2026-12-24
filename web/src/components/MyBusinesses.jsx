@@ -2,21 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Building2, Trash2, Edit2, ChevronRight, X, Check, ChevronDown } from 'lucide-react';
 import { captureEvent } from '../lib/observability';
-import { INDUSTRY_CODE_BY_LABEL, INDUSTRY_OPTIONS, activityOptionsFor } from '../lib/complianceCatalog';
+import { INDUSTRY_CODE_BY_LABEL, INDUSTRY_OPTIONS } from '../lib/businessIndustries';
 
 const BUSINESS_TYPES = ['Private Limited (Pvt Ltd)', 'Limited Liability Partnership (LLP)', 'One Person Company (OPC)', 'Sole Proprietorship', 'Partnership Firm', 'Public Limited'];
 const INDUSTRIES = INDUSTRY_OPTIONS.map(option => option.label);
 const STATUS_OPTIONS = ['Planning', 'Registered', 'Operating', 'On Hold'];
 const STATE_OPTIONS = ['Andhra Pradesh', 'Delhi', 'Gujarat', 'Karnataka', 'Kerala', 'Maharashtra', 'Tamil Nadu', 'Telangana', 'Uttar Pradesh', 'West Bengal', 'Other / Multi-state'];
-const GST_OPTIONS = ['Unknown', 'Registered', 'Not registered', 'Not applicable'];
-const GST_VALUE = { Unknown: null, Registered: 'registered', 'Not registered': 'not_registered', 'Not applicable': 'not_applicable' };
-const GST_LABEL = Object.fromEntries(Object.entries(GST_VALUE).map(([label, value]) => [value, label]));
-const WORKFORCE_OPTIONS = ['Unknown', '0', '1–9', '10–19', '20–49', '50–99', '100+'];
-const WORKFORCE_VALUE = { Unknown: null, '0': '0', '1–9': '1_to_9', '10–19': '10_to_19', '20–49': '20_to_49', '50–99': '50_to_99', '100+': '100_plus' };
-const WORKFORCE_LABEL = Object.fromEntries(Object.entries(WORKFORCE_VALUE).map(([label, value]) => [value, label]));
-const TURNOVER_OPTIONS = ['Unknown', 'Under ₹20 lakh', '₹20 lakh–₹1 crore', '₹1–₹5 crore', 'Over ₹5 crore'];
-const TURNOVER_VALUE = { Unknown: null, 'Under ₹20 lakh': 'under_20_lakh', '₹20 lakh–₹1 crore': '20_lakh_to_1_crore', '₹1–₹5 crore': '1_to_5_crore', 'Over ₹5 crore': 'over_5_crore' };
-const TURNOVER_LABEL = Object.fromEntries(Object.entries(TURNOVER_VALUE).map(([label, value]) => [value, label]));
 
 /* ── Custom styled dropdown ── */
 const CustomSelect = ({ id, value, onChange, options, placeholder, ariaLabel }) => {
@@ -151,13 +142,6 @@ const defaultForm = {
   type: BUSINESS_TYPES[0],
   industry: INDUSTRIES[0],
   industryCode: INDUSTRY_OPTIONS[0].code,
-  regulatedActivities: [],
-  gstRegistrationStatus: null,
-  employeeCountBand: null,
-  turnoverBand: null,
-  hasPhysicalEstablishment: null,
-  usesContractors: null,
-  handlesPersonalData: null,
   state: '',
   status: STATUS_OPTIONS[0],
   description: '',
@@ -201,13 +185,6 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
       type: b.type,
       industry: b.industry,
       industryCode: b.industryCode || INDUSTRY_CODE_BY_LABEL[b.industry] || 'other',
-      regulatedActivities: b.regulatedActivities || [],
-      gstRegistrationStatus: b.gstRegistrationStatus ?? null,
-      employeeCountBand: b.employeeCountBand ?? null,
-      turnoverBand: b.turnoverBand ?? null,
-      hasPhysicalEstablishment: b.hasPhysicalEstablishment ?? null,
-      usesContractors: b.usesContractors ?? null,
-      handlesPersonalData: b.handlesPersonalData ?? null,
       state: b.state || '',
       status: b.status,
       description: b.description || '',
@@ -271,7 +248,7 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
       <div className="panel-header">
         <div>
           <h2 className="panel-title">My Businesses</h2>
-          <p className="panel-subtitle">Manage your registered business profiles and get tailored compliance guidance.</p>
+          <p className="panel-subtitle">Keep optional business context ready for chat and saved actions.</p>
         </div>
         <div className="panel-header-actions">
           {activeBusiness && (
@@ -334,27 +311,6 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
                     options={INDUSTRIES}
                   />
                 </div>
-                <fieldset className="form-group full activity-fieldset">
-                  <legend>Regulated activities</legend>
-                  <p>Choose every activity this business actually performs. Industry alone does not prove that a requirement applies.</p>
-                  <div className="activity-option-grid">
-                    {activityOptionsFor(form.industryCode, form.regulatedActivities).map(option => (
-                      <label className="activity-option" key={option.value}>
-                        <input
-                          type="checkbox"
-                          checked={form.regulatedActivities.includes(option.value)}
-                          onChange={event => setForm(current => ({
-                            ...current,
-                            regulatedActivities: event.target.checked
-                              ? [...new Set([...current.regulatedActivities, option.value])]
-                              : current.regulatedActivities.filter(value => value !== option.value),
-                          }))}
-                        />
-                        <span>{option.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
                 <div className="form-group">
                   <label htmlFor="business-state">Primary state / jurisdiction</label>
                   <CustomSelect id="business-state" ariaLabel="Primary state or jurisdiction" value={form.state} onChange={v => setForm({ ...form, state: v })} options={STATE_OPTIONS} placeholder="Choose a state" />
@@ -363,32 +319,6 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
                   <label htmlFor="business-status">Status</label>
                   <CustomSelect id="business-status" ariaLabel="Business status" value={form.status} onChange={v => setForm({ ...form, status: v })} options={STATUS_OPTIONS} />
                 </div>
-                <div className="form-group">
-                  <label htmlFor="business-gst-status">GST registration</label>
-                  <CustomSelect id="business-gst-status" ariaLabel="GST registration status" value={GST_LABEL[form.gstRegistrationStatus] || 'Unknown'} onChange={v => setForm({ ...form, gstRegistrationStatus: GST_VALUE[v] })} options={GST_OPTIONS} />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="business-turnover">Annual turnover band</label>
-                  <CustomSelect id="business-turnover" ariaLabel="Annual turnover band" value={TURNOVER_LABEL[form.turnoverBand] || 'Unknown'} onChange={v => setForm({ ...form, turnoverBand: TURNOVER_VALUE[v] })} options={TURNOVER_OPTIONS} />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="business-workforce">Employee-count band</label>
-                  <CustomSelect id="business-workforce" ariaLabel="Employee count band" value={WORKFORCE_LABEL[form.employeeCountBand] || 'Unknown'} onChange={v => setForm({ ...form, employeeCountBand: WORKFORCE_VALUE[v] })} options={WORKFORCE_OPTIONS} />
-                </div>
-                <fieldset className="form-group profile-facts">
-                  <legend>Confirmed operating facts</legend>
-                  {[
-                    ['hasPhysicalEstablishment', 'Uses a physical establishment'],
-                    ['usesContractors', 'Engages contractors or contract workers'],
-                    ['handlesPersonalData', 'Processes personal data'],
-                  ].map(([key, label]) => (
-                    <label key={key} className="activity-option">
-                      <input type="checkbox" checked={form[key] === true} onChange={event => setForm(current => ({ ...current, [key]: event.target.checked ? true : null }))} />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                  <p>Unchecked means unknown, not “no”; confirm negative answers in Compliance Plan when a reviewed rule asks.</p>
-                </fieldset>
                 <div className="form-group full">
                   <label htmlFor="business-description">Description (optional)</label>
                   <textarea id="business-description" className="form-input" rows={3} placeholder="Brief description of your business..." value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
@@ -409,7 +339,7 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="empty-state">
           <div className="empty-icon"><Building2 size={48} /></div>
           <h3>No businesses yet</h3>
-          <p>Add your first business profile to get personalized compliance guidance and track your requirements.</p>
+          <p>Add your first business profile to keep optional context ready for chat and saved actions.</p>
           <motion.button whileHover={{ y: -1 }} className="btn-primary" onClick={() => setShowForm(true)}>
             <Plus size={18} /> Add Your First Business
           </motion.button>
@@ -471,7 +401,7 @@ const MyBusinesses = ({ businesses = [], onBusinessesChange, onAskQuestion, acti
                             {activeBusinessId === b.id ? 'Selected business' : 'Select for chat'}
                           </button>
                           {b.description && <p className="biz-description">{b.description}</p>}
-                          {!b.state && <p className="business-context-warning" role="status">Add a primary state so future obligation guidance can be jurisdiction-aware.</p>}
+                          {!b.state && <p className="business-context-warning" role="status">Add a primary state to give chat questions better jurisdiction context.</p>}
                           <div className="biz-detail-row">
                             <span className="biz-detail-label">Added:</span>
                             <span className="biz-detail-value">{b.createdAt}</span>

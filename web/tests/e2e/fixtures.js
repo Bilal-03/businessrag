@@ -45,27 +45,6 @@ export const BUSINESSES = [
   },
 ];
 
-export const COMPLIANCE_PROFILES = [
-  {
-    business_id: BUSINESSES[0].id,
-    owner_id: TEST_USER.id,
-    profile_version: 2,
-    regulated_activities: ['food_manufacturing'],
-    gst_registration_status: 'not_registered',
-    has_physical_establishment: true,
-    answers: {},
-  },
-  {
-    business_id: BUSINESSES[1].id,
-    owner_id: TEST_USER.id,
-    profile_version: 2,
-    regulated_activities: [],
-    gst_registration_status: null,
-    has_physical_establishment: true,
-    answers: {},
-  },
-];
-
 export const WORKFLOW_TASK = {
   id: '44444444-4444-4444-8444-444444444444',
   business_id: BUSINESSES[1].id,
@@ -73,96 +52,13 @@ export const WORKFLOW_TASK = {
   title: 'Review GST filing',
   status: 'todo',
   due_date: '2026-09-01',
+  source_message_id: null,
+  source_action_id: null,
+  evidence_refs: [],
   completed_at: null,
   created_at: '2026-08-03T10:00:00.000Z',
   updated_at: '2026-08-03T10:00:00.000Z',
 };
-
-export const WORKFLOW_OBLIGATIONS = [
-  {
-    id: '77777777-7777-4777-8777-777777777771',
-    jurisdiction: 'India',
-    title: 'Food business registration or licence (FSSAI)',
-    description: 'Confirm the applicable FSSAI registration or licence category from the current official criteria.',
-    source_url: 'https://fssai.gov.in/cms/licensing.php',
-    source_version: 'Regulations 2011; Amendment 5 (23 Jun 2026)',
-    source_citation: 'FSS Act, 2006, section 31(1); FSS Licensing Regulations, 2011, regulation 1.1.2.',
-    primary_claim_id: 'claim-fssai',
-    effective_from: '2011-08-05',
-    effective_to: null,
-    published: true,
-    review_status: 'published',
-    review_owner: 'food-safety-domain-review',
-    reviewed_at: '2026-08-12T10:00:00.000Z',
-    metadata: {},
-  },
-  {
-    id: '77777777-7777-4777-8777-777777777775',
-    jurisdiction: 'India',
-    title: 'GSTR-3B return (where applicable)',
-    description: 'Registered persons covered by the reviewed rule must furnish Form GSTR-3B.',
-    source_url: 'https://cbic-gst.gov.in/pdf/10112020_CGST-Rules-2017_Part-A_Rules.pdf',
-    source_version: 'Central Goods and Services Tax Rules, 2017, rule 61',
-    source_citation: 'Central Goods and Services Tax Act, 2017, section 39; CGST Rules, rule 61.',
-    primary_claim_id: 'claim-gstr3b',
-    effective_from: '2017-07-01',
-    effective_to: null,
-    published: true,
-    review_status: 'published',
-    review_owner: 'indirect-tax-domain-review',
-    reviewed_at: '2026-08-12T10:00:00.000Z',
-    metadata: {},
-  },
-  {
-    id: '77777777-7777-4777-8777-777777777772',
-    jurisdiction: 'Delhi',
-    title: 'Delhi Shops and Establishments employment requirements',
-    description: 'Check the current Delhi Labour Department summary for covered establishments.',
-    source_url: 'https://labour.delhi.gov.in/labour/inspectorate',
-    source_version: 'Delhi Shops and Establishments Act, 1954',
-    source_citation: 'Delhi Shops and Establishments Act, 1954, sections 8, 10, 15, 16, and 34.',
-    primary_claim_id: 'claim-delhi-shop',
-    effective_from: '1955-02-01',
-    effective_to: null,
-    published: true,
-    review_status: 'published',
-    review_owner: 'delhi-labour-domain-review',
-    reviewed_at: '2026-08-12T10:00:00.000Z',
-    metadata: {},
-  },
-  {
-    id: '77777777-7777-4777-8777-777777777773',
-    jurisdiction: 'India',
-    title: 'Pending review source must stay hidden',
-    description: 'This fixture row is intentionally not user-facing.',
-    source_url: 'https://fssai.gov.in/cms/licensing.php',
-    source_version: 'pending',
-    source_citation: 'Pending domain review.',
-    effective_from: '2011-08-05',
-    effective_to: null,
-    published: true,
-    review_status: 'reviewed',
-    review_owner: 'pending-review',
-    reviewed_at: '2026-08-12T10:00:00.000Z',
-    metadata: {},
-  },
-  {
-    id: '77777777-7777-4777-8777-777777777774',
-    jurisdiction: 'India',
-    title: 'Expired source must stay hidden',
-    description: 'This fixture row is outside its effective window.',
-    source_url: 'https://fssai.gov.in/cms/licensing.php',
-    source_version: 'expired',
-    source_citation: 'Expired source window.',
-    effective_from: '2011-08-05',
-    effective_to: '2026-01-01',
-    published: true,
-    review_status: 'published',
-    review_owner: 'food-safety-domain-review',
-    reviewed_at: '2026-08-12T10:00:00.000Z',
-    metadata: {},
-  },
-];
 
 export const DOCUMENT = {
   id: '55555555-5555-4555-8555-555555555555',
@@ -253,14 +149,14 @@ function bodyFromRequest(request) {
 
 export async function installMocks(page, { authenticated = true, chatMode = 'stream', activeBusinessId = null, seedWorkspace = false, withDocument = false } = {}) {
   const state = {
-    tasks: [WORKFLOW_TASK],
-    obligations: WORKFLOW_OBLIGATIONS,
+    tasks: [{ ...WORKFLOW_TASK }],
+    reminders: [],
     documents: seedWorkspace ? [DOCUMENT] : withDocument ? [{ ...DOCUMENT, business_id: activeBusinessId }] : [],
     conversations: seedWorkspace ? SAVED_CONVERSATIONS.map(conversation => ({ ...conversation })) : [],
     messages: seedWorkspace ? SAVED_MESSAGES.map(message => ({ ...message })) : [],
     sources: [],
     nextTaskNumber: 1,
-    complianceProfiles: COMPLIANCE_PROFILES.map(profile => ({ ...profile })),
+    nextReminderNumber: 1,
   };
   let chatAttempts = 0;
 
@@ -321,18 +217,6 @@ export async function installMocks(page, { authenticated = true, chatMode = 'str
       }
       const body = bodyFromRequest(request);
       await fulfillJson(route, Array.isArray(body) ? body : [body]);
-      return;
-    }
-    if (table === 'business_compliance_profiles') {
-      if (request.method() === 'GET') {
-        await fulfillJson(route, state.complianceProfiles);
-        return;
-      }
-      const body = bodyFromRequest(request);
-      const existing = state.complianceProfiles.find(profile => profile.business_id === body.business_id);
-      if (existing) Object.assign(existing, body);
-      else state.complianceProfiles.push(body);
-      await fulfillJson(route, [existing || body]);
       return;
     }
     if (table === 'conversations') {
@@ -485,62 +369,37 @@ export async function installMocks(page, { authenticated = true, chatMode = 'str
       return;
     }
 
-    if (path === '/api/workflow/plan' && request.method() === 'GET') {
-      const businessId = url.searchParams.get('business_id');
-      const business = BUSINESSES.find(item => item.id === businessId);
-      const profile = state.complianceProfiles.find(item => item.business_id === businessId) || {};
-      const applicable = state.obligations.filter(obligation => {
-        if (obligation.review_status !== 'published' || obligation.effective_to) return false;
-        if (obligation.title.includes('Food business')) return business?.industry_code === 'food_beverage' || profile.regulated_activities?.some(value => value.startsWith('food_'));
-        if (obligation.title.includes('GSTR-3B')) return profile.gst_registration_status === 'registered';
-        if (obligation.jurisdiction === 'Delhi') return business?.state_code === 'DL' && profile.has_physical_establishment === true;
-        return false;
-      });
-      const questions = [];
-      if (profile.gst_registration_status == null) {
-        questions.push({
-          key: 'gst_registration_status',
-          label: 'Is this business registered for GST?',
-          description: 'GSTR obligations are not shown until registration is confirmed.',
-          answer_type: 'single_select',
-          options: [
-            { value: 'registered', label: 'Yes, registered' },
-            { value: 'not_registered', label: 'No, not registered' },
-            { value: 'not_applicable', label: 'Not applicable' },
-          ],
-          current_value: null,
-        });
-      }
-      await fulfillJson(route, {
-        business_id: businessId,
-        obligations: applicable,
-        questions,
-        coverage: {
-          central: { status: 'partial', message: 'Reviewed central coverage is partial.' },
-          state: {
-            status: business?.state_code === 'DL' ? 'partial' : 'in_review',
-            jurisdiction: business?.state_code === 'DL' ? 'Delhi' : 'Maharashtra',
-            message: 'No complete reviewed state catalog is available; no state requirement is guessed.',
-          },
-        },
-        profile_version: 2,
-      });
-      return;
-    }
-    if (path.includes('/api/workflow/businesses/') && path.endsWith('/compliance-profile') && request.method() === 'PATCH') {
-      const businessId = path.split('/')[4];
-      const profile = state.complianceProfiles.find(item => item.business_id === businessId);
-      Object.assign(profile, bodyFromRequest(request));
-      await fulfillJson(route, profile);
-      return;
-    }
     if (path === '/api/workflow/tasks' && request.method() === 'GET') {
       const businessId = url.searchParams.get('business_id');
-      await fulfillJson(route, state.tasks.filter(task => task.business_id === businessId));
+      await fulfillJson(route, businessId ? state.tasks.filter(task => task.business_id === businessId) : state.tasks);
       return;
     }
     if (path === '/api/workflow/reminders' && request.method() === 'GET') {
-      await fulfillJson(route, []);
+      const businessId = url.searchParams.get('business_id');
+      await fulfillJson(route, businessId ? state.reminders.filter(reminder => reminder.business_id === businessId) : state.reminders);
+      return;
+    }
+    if (path === '/api/workflow/reminders' && request.method() === 'POST') {
+      const body = bodyFromRequest(request);
+      const reminder = {
+        ...body,
+        id: `88888888-8888-4888-8888-88888888888${state.nextReminderNumber}`,
+        status: 'scheduled',
+        snoozed_until: null,
+        created_at: '2026-08-04T10:00:00.000Z',
+        updated_at: '2026-08-04T10:00:00.000Z',
+      };
+      state.nextReminderNumber += 1;
+      state.reminders.push(reminder);
+      await fulfillJson(route, reminder, 201);
+      return;
+    }
+    if (path.startsWith('/api/workflow/reminders/') && path !== '/api/workflow/reminders/due' && request.method() === 'PATCH') {
+      const reminderId = path.split('/').pop();
+      const reminder = state.reminders.find(item => item.id === reminderId);
+      const updated = { ...reminder, ...bodyFromRequest(request) };
+      state.reminders = state.reminders.map(item => (item.id === reminderId ? updated : item));
+      await fulfillJson(route, updated);
       return;
     }
     if (path === '/api/workflow/reminders/due' && request.method() === 'GET') {
@@ -549,10 +408,6 @@ export async function installMocks(page, { authenticated = true, chatMode = 'str
     }
     if (path === '/api/answers/feedback' && request.method() === 'POST') {
       await fulfillJson(route, { id: '99999999-9999-4999-8999-999999999999', ...bodyFromRequest(request) }, 201);
-      return;
-    }
-    if (path === '/api/review/me' && request.method() === 'GET') {
-      await fulfillJson(route, { is_reviewer: false, roles: [] });
       return;
     }
     if (path === '/api/workflow/tasks' && request.method() === 'POST') {

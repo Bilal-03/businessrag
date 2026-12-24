@@ -98,42 +98,34 @@ class SourceCitation(BaseModel):
     reviewer_roles: list[str] = Field(default_factory=list, max_length=8)
 
 
-class VerifiedClaim(BaseModel):
-    claim_id: str
-    statement: str
-    evidence_ids: list[str] = Field(min_length=1, max_length=8)
-    applicability: list[str] = Field(default_factory=list, max_length=12)
-    risk_level: Literal["low", "medium", "high", "critical"]
-    claim_type: Literal["duty", "deadline", "rate", "threshold", "penalty", "eligibility", "definition", "procedure", "exemption"] | None = None
+class AnswerFeedbackCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
-
-class EscalationGuidance(BaseModel):
-    recommended_role: Literal["CA", "CS", "lawyer", "sector_specialist"]
-    reason: str
-    briefing: list[str] = Field(default_factory=list, max_length=12)
+    conversation_id: str | None = None
+    message_id: str | None = None
+    rating: Literal["helpful", "not_helpful", "report"]
+    reason_code: Literal["incorrect", "outdated", "citation_problem", "applicability_problem", "unsafe", "other"] | None = None
+    comments: str | None = Field(default=None, max_length=4000)
+    # Keep "verified" accepted so feedback still works on legacy persisted messages.
+    answer_status: Literal["verified", "partially_supported", "general_guidance", "cannot_verify"]
+    evidence_ids: list[str] = Field(default_factory=list, max_length=20)
 
 
 class ChatResponse(BaseModel):
     schema_version: Literal[2] = 2
     answer: str
     answer_mode: Literal[
-        "reviewed_compliance",
         "user_document_analysis",
         "general_business_guidance",
-        "professional_escalation",
     ]
-    evidence_status: Literal["verified", "partially_supported", "general_guidance", "cannot_verify"]
-    claims: list[VerifiedClaim] = Field(default_factory=list, max_length=20)
+    evidence_status: Literal["partially_supported", "general_guidance", "cannot_verify"]
     suggested_actions: list[SuggestedAction] = Field(default_factory=list, max_length=5)
     citations: list[SourceCitation] = Field(default_factory=list, max_length=20)
     context_used: list[Literal["business", "documents"]] = Field(default_factory=list, max_length=2)
     assumptions: list[str] = Field(default_factory=list, max_length=20)
     missing_inputs: list[str] = Field(default_factory=list, max_length=20)
     conflicts: list[str] = Field(default_factory=list, max_length=20)
-    coverage: dict[str, Any] = Field(default_factory=dict)
     effective_date: date
-    profile_version: int | None = Field(default=None, ge=1)
-    escalation: EscalationGuidance | None = None
     request_id: str | None = None
 
     # Compatibility fields retained while persisted conversations and older

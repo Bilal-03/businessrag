@@ -6,19 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Identifier = str
 TaskStatus = Literal["todo", "in_progress", "blocked", "done", "dismissed"]
-ReviewStatus = Literal["draft", "reviewed", "published"]
-IndustryCode = Literal[
-    "food_beverage",
-    "technology_it",
-    "healthcare",
-    "education",
-    "manufacturing",
-    "retail_ecommerce",
-    "consulting_services",
-    "real_estate",
-    "finance",
-    "other",
-]
 
 
 def _validate_identifier(value: str | None) -> str | None:
@@ -27,106 +14,6 @@ def _validate_identifier(value: str | None) -> str | None:
     if not value or len(value) > 120 or any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for char in value):
         raise ValueError("Identifiers may contain only letters, numbers, hyphens, and underscores.")
     return value
-
-
-class ObligationRead(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="ignore")
-
-    id: Identifier
-    jurisdiction: str = Field(min_length=2, max_length=120)
-    title: str = Field(min_length=1, max_length=240)
-    description: str
-    source_url: str = Field(min_length=1, max_length=2048)
-    source_version: str = Field(min_length=1, max_length=120)
-    effective_from: date | None = None
-    effective_to: date | None = None
-    published: bool = False
-    review_status: ReviewStatus = "draft"
-    source_citation: str | None = Field(default=None, max_length=2000)
-    review_owner: str | None = Field(default=None, max_length=160)
-    reviewed_at: datetime | None = None
-    applicability_version: int | None = Field(default=None, ge=1)
-    applicability_rule: dict[str, Any] | None = None
-    applicability_reason: list[str] = Field(default_factory=list)
-    due_date: date | None = None
-    due_date_rule: dict[str, Any] | None = None
-    due_date_basis: str | None = None
-    deadline_status: Literal["determined", "not_determined"] = "not_determined"
-    evidence_requirements: list[dict[str, Any] | str] = Field(default_factory=list)
-    risk_level: Literal["low", "medium", "high", "critical"] = "medium"
-    revalidate_by: date | None = None
-    kill_switch: bool = False
-    primary_claim_id: Identifier | None = None
-    source_version_id: Identifier | None = None
-    source_tier: int | None = Field(default=None, ge=1, le=5)
-    source_last_checked_at: datetime | None = None
-    source_content_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
-    reviewer_roles: list[str] = Field(default_factory=list)
-    approval_count: int | None = Field(default=None, ge=1)
-    metadata: dict = Field(default_factory=dict)
-
-
-class ComplianceQuestionOption(BaseModel):
-    value: str | bool
-    label: str
-
-
-class ComplianceQuestion(BaseModel):
-    key: str
-    label: str
-    description: str
-    answer_type: Literal["single_select", "multi_select", "boolean"]
-    options: list[ComplianceQuestionOption]
-    current_value: Any = None
-
-
-class CoverageDetail(BaseModel):
-    status: Literal["available", "partial", "in_review", "unsupported"]
-    message: str
-    jurisdiction: str | None = None
-    blocked_modules: list[str] = Field(default_factory=list)
-
-
-class ComplianceCoverage(BaseModel):
-    central: CoverageDetail
-    state: CoverageDetail
-
-
-class CompliancePlanResponse(BaseModel):
-    business_id: Identifier
-    obligations: list[ObligationRead]
-    questions: list[ComplianceQuestion]
-    coverage: ComplianceCoverage
-    profile_version: int = Field(ge=1)
-
-
-class ComplianceProfileUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    profile_version: Literal[2] | None = None
-    regulated_activities: list[str] | None = Field(default=None, max_length=32)
-    gst_registration_status: Literal["registered", "not_registered", "not_applicable"] | None = None
-    gst_scheme: Literal["regular", "composition", "qrmp", "not_known", "not_applicable"] | None = None
-    incorporation_stage: Literal["pre_incorporation", "incorporated", "operating", "winding_down"] | None = None
-    turnover_band: Literal["under_20_lakh", "20_lakh_to_1_crore", "1_to_5_crore", "over_5_crore"] | None = None
-    employee_count_band: Literal["0", "1_to_9", "10_to_19", "20_to_49", "50_to_99", "100_plus"] | None = None
-    has_physical_establishment: bool | None = None
-    premises_status: Literal["none", "owned", "leased", "shared", "virtual"] | None = None
-    uses_contractors: bool | None = None
-    handles_personal_data: bool | None = None
-    operating_state_codes: list[str] | None = Field(default=None, max_length=36)
-    operates_multiple_states: bool | None = None
-    imports_goods_services: bool | None = None
-    exports_goods_services: bool | None = None
-    answers: dict[str, str | bool | int | float | list[str] | None] | None = None
-    date_answers: dict[str, date | None] | None = None
-
-
-class BusinessApplicabilityUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    industry_code: IndustryCode | None = None
-    regulated_activities: list[str] | None = Field(default=None, max_length=32)
 
 
 class TaskCreate(BaseModel):
@@ -143,8 +30,8 @@ class TaskCreate(BaseModel):
 
     _business_id = field_validator("business_id")(staticmethod(_validate_identifier))
     _obligation_id = field_validator("obligation_id")(staticmethod(_validate_identifier))
-    _source_message_id = field_validator('source_message_id')(staticmethod(_validate_identifier))
-    _source_action_id = field_validator('source_action_id')(staticmethod(_validate_identifier))
+    _source_message_id = field_validator("source_message_id")(staticmethod(_validate_identifier))
+    _source_action_id = field_validator("source_action_id")(staticmethod(_validate_identifier))
 
     @field_validator("recurrence_rule")
     @classmethod
@@ -265,8 +152,7 @@ class ReminderDeliveryRead(BaseModel):
 
 
 class WorkflowSummary(BaseModel):
-    business_id: Identifier
-    obligations_count: int = Field(ge=0)
+    business_id: Identifier | None = None
     tasks_count: int = Field(ge=0)
     tasks_done: int = Field(ge=0)
-    source_status: Literal["ready", "empty", "unavailable"]
+    reminders_count: int = Field(ge=0)

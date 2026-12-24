@@ -26,7 +26,6 @@ const ALLOWED_EVENTS = new Set([
   'workflow_task_deleted',
   'chat_retry',
   'conversation_exported',
-  'compliance_profile_answered',
   'workflow_reminder_created',
   'analysis_started',
   'supported_answer_received',
@@ -39,7 +38,7 @@ const ALLOWED_EVENTS = new Set([
 
 const SENSITIVE_KEY = /^(authorization|cookie|set-cookie|access[_-]?token|refresh[_-]?token|id[_-]?token|token|query|prompt|answer|content|file[_-]?name|filename|document|snippet|email|phone|password|secret)$/i;
 const SENSITIVE_TEXT = /(bearer\s+)[a-z0-9._~+/=-]+/gi;
-const ALLOWED_PROPERTIES = new Set(['view','mode','reason','source','status','size','duration','grounding','streamed','citation_count','suggestion_count','has_active_business','use_business_context','use_document_context','history_count','input_length','has_request_id','question_key','profile_version','error_name','workflow_id','traffic_type','goal','elapsed_ms']);
+const ALLOWED_PROPERTIES = new Set(['view','mode','reason','source','status','size','duration','grounding','streamed','citation_count','suggestion_count','has_active_business','use_business_context','use_document_context','history_count','input_length','has_request_id','error_name','workflow_id','traffic_type','goal','elapsed_ms']);
 
 let sentryInitialized = false;
 let posthogInitialized = false;

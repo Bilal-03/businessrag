@@ -148,16 +148,11 @@ test('records the standard-user BizGuide AI portfolio walkthrough', async ({ pag
   await expect(page.getByRole('button', { name: 'See less', exact: true }).first()).toBeVisible();
   await hold(page);
 
-  await showCaption(page, 'Build a reviewed compliance plan');
-  await page.getByRole('button', { name: 'Compliance Plan', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Compliance Plan' })).toBeVisible();
-  const businessSelect = page.getByLabel('Select business workspace');
+  await showCaption(page, 'Plan a follow-up action');
+  await page.getByRole('button', { name: 'Action Plan', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Action Plan' })).toBeVisible();
+  const businessSelect = page.getByLabel('Filter by business workspace');
   await businessSelect.selectOption(BUSINESSES[0].id);
-  await expect(page.getByRole('heading', { name: 'Published obligations' })).toBeVisible();
-  await expect(page.getByText('Food business registration or licence (FSSAI)')).toBeVisible();
-  await hold(page);
-
-  await showCaption(page, 'Plan a follow-up task');
   await page.getByLabel('Task title').fill('Confirm FSSAI renewal');
   await page.getByRole('button', { name: 'Add task', exact: true }).click();
   await expect(page.getByText('Confirm FSSAI renewal', { exact: true })).toBeVisible();

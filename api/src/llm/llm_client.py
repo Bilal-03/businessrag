@@ -99,13 +99,11 @@ def _generate(
     history: Optional[Sequence[ConversationMessage]],
     document_context: str = "",
     business_context_text: str = "",
-    official_context_text: str = "",
 ) -> str:
     final_prompt = build_agent_prompt(
         agent_type,
         document_context,
         business_context_text=business_context_text,
-        official_context_text=official_context_text,
     )
     response = _get_model().invoke(_build_generation_messages(query, final_prompt, history))
     answer = _content_text(response)
@@ -124,7 +122,6 @@ def agent_generate_with_sources(
     sources: Sequence[RetrievedSource] | None = None,
     include_documents: bool = False,
     business_context_text: str = "",
-    official_context_text: str = "",
     analysis_goal: str | None = None,
 ) -> AgentGenerationResult:
     """Generate with Gemini and only the document/business context selected by the caller."""
@@ -141,15 +138,8 @@ def agent_generate_with_sources(
         history,
         document_context=build_context_text(selected_sources),
         business_context_text=business_context_text,
-        official_context_text=official_context_text,
     )
-    grounding = (
-        "mixed"
-        if selected_sources and official_context_text
-        else "document"
-        if selected_sources or official_context_text
-        else "general"
-    )
+    grounding = "document" if selected_sources else "general"
     return AgentGenerationResult(answer=answer, sources=selected_sources, grounding=grounding)
 
 
@@ -208,7 +198,6 @@ def generate_from_retrieved_sources(
     history: Optional[Sequence[ConversationMessage]] = None,
     *,
     business_context_text: str = "",
-    official_context_text: str = "",
 ) -> str:
     """Generate from an already scoped retrieval set without querying again."""
     try:
@@ -218,7 +207,6 @@ def generate_from_retrieved_sources(
             history,
             document_context=build_context_text(list(sources)),
             business_context_text=business_context_text,
-            official_context_text=official_context_text,
         )
     except Exception as exc:
         logger.error("Gemini generation from scoped sources failed: %s", str(exc))
@@ -232,14 +220,12 @@ def stream_agent_with_sources(
     history: Optional[Sequence[ConversationMessage]] = None,
     *,
     business_context_text: str = "",
-    official_context_text: str = "",
 ):
     """Yield Gemini text deltas for callers that need token streaming."""
     final_prompt = build_agent_prompt(
         agent_type,
         build_context_text(list(sources)),
         business_context_text=business_context_text,
-        official_context_text=official_context_text,
     )
     stream = _get_model().stream(_build_generation_messages(query, final_prompt, history))
     for chunk in stream:
@@ -257,7 +243,6 @@ def agent_generate(
     *,
     include_documents: bool = False,
     business_context_text: str = "",
-    official_context_text: str = "",
 ) -> str:
     """Backward-compatible string-only Gemini generation helper."""
     return agent_generate_with_sources(
@@ -268,5 +253,4 @@ def agent_generate(
         history=history,
         include_documents=include_documents,
         business_context_text=business_context_text,
-        official_context_text=official_context_text,
     ).answer

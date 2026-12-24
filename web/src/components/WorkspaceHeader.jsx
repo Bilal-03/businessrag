@@ -7,9 +7,8 @@ const VIEW_LABELS = {
   chat: 'Ask BizGuide',
   businesses: 'Business profiles',
   upload: 'Source library',
-  workflow: 'Compliance plan',
+  workflow: 'Action plan',
   history: 'Conversation history',
-  review: 'Review desk',
   settings: 'Workspace settings',
 };
 

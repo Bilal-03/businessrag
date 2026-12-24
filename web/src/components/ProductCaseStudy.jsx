@@ -37,13 +37,12 @@ export default function ProductCaseStudy() {
           <p>
             Focus on one workflow: select a document, understand its findings,
             inspect a passage, and confirm an editable action. Keep business
-            setup optional until an action needs a workspace. Preserve reviewed
-            compliance as a separate capability.
+            setup optional until an action needs a workspace.
           </p>
           <p>
-            More industries, more agents, and broader regulatory coverage were
-            deferred. The priority was a complete, reliable journey using the
-            existing foundations.
+            The earlier statutory Compliance Plan, reviewer console, and
+            industry-specific obligation questionnaires were removed to focus
+            the product on a reliable document-to-action journey.
           </p>
         </section>
         <section>
@@ -112,8 +111,7 @@ export default function ProductCaseStudy() {
           <p>
             There are no validated customer adoption, growth, retention, or
             willingness-to-pay results. Recruitment is deferred. Prepared demo
-            responses are not model evaluation results, and the older 1,000-case
-            trust manifest is not a set of passed evaluations.
+            responses are not model evaluation results.
           </p>
         </section>
         <section>

@@ -1,1 +1,0 @@
-"""Deterministic compliance applicability primitives."""

@@ -156,6 +156,11 @@ test("keeps edits and the answer after an action save failure, then saves eviden
   await expect(
     page.getByText("Document-based action · user confirmed"),
   ).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Action Plan", exact: true }).click();
+  await expect(
+    page.getByText("Document-based action · user confirmed"),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Open original answer", exact: true }),
   ).toBeVisible();
