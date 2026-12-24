@@ -138,6 +138,7 @@ test('records the standard-user BizGuide AI portfolio walkthrough', async ({ pag
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByText('Grounded answer from your document.')).toBeVisible();
   await expect(page.getByText('Context used: business profile + uploaded documents')).toBeVisible();
+  await page.locator('.citation-drawer-summary').click();
   await expect(page.getByText(/Sources from your documents/)).toBeVisible();
   await hold(page);
 

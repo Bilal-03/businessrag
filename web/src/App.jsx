@@ -165,6 +165,37 @@ function evidenceStatusHelp(status, formattedDate) {
   return `This is general guidance rather than a verified conclusion.${dateNote}`;
 }
 
+function partitionCitations(message) {
+  const citations = Array.isArray(message?.citations) ? message.citations : [];
+  if (!citations.length) return { cited: [], other: [] };
+  const citedNumbers = new Set();
+  for (const match of String(message?.content || '').matchAll(/\[(\d+)\]/g)) {
+    citedNumbers.add(Number(match[1]));
+  }
+  for (const action of message?.suggestedActions || []) {
+    for (const ref of action?.citation_refs || []) {
+      const parsed = Number(String(ref).replace('document:', ''));
+      if (Number.isInteger(parsed) && parsed > 0) citedNumbers.add(parsed);
+    }
+  }
+  const entries = citations.map((citation, index) => ({
+    citation,
+    index,
+    number: index + 1,
+    hasSamePageDuplicate: !citation.anchor && citations.some(
+      (other, otherIndex) =>
+        otherIndex !== index &&
+        other.document_id === citation.document_id &&
+        other.page_number === citation.page_number,
+    ),
+  }));
+  if (citedNumbers.size === 0) return { cited: entries, other: [] };
+  const cited = entries.filter(entry => citedNumbers.has(entry.number));
+  if (!cited.length) return { cited: entries, other: [] };
+  const other = entries.filter(entry => !citedNumbers.has(entry.number));
+  return { cited, other };
+}
+
 function CitationSnippet({ snippet }) {
   const [expanded, setExpanded] = useState(false);
   const text = String(snippet || 'Citation available.').trim() || 'Citation available.';
@@ -1091,22 +1122,26 @@ function App({ initialAuthMode = 'signin' } = {}) {
                               <Suspense fallback={<div className="markdown-fallback">{msg.content}</div>}>
                                 <MarkdownMessage content={msg.content} />
                               </Suspense>
-                              {msg.evidenceStatus && (() => {
-                                const formattedDate = formatEvidenceDate(msg.effectiveDate);
-                                return (
-                                  <div
-                                    className={`evidence-status status-${msg.evidenceStatus.replaceAll('_', '-')}`}
-                                    role="status"
-                                    title={evidenceStatusHelp(msg.evidenceStatus, formattedDate)}
-                                  >
-                                    {evidenceStatusLabel(msg.evidenceStatus)}
-                                    {formattedDate && <span> · evaluated for {formattedDate}</span>}
-                                  </div>
-                                );
-                              })()}
-                              {Array.isArray(msg.contextUsed) && msg.contextUsed.length > 0 && (
-                                <div className="answer-context" role="status">
-                                  {`Context used: ${msg.contextUsed.map(context => context === 'business' ? 'business profile' : 'uploaded documents').join(' + ')}`}
+                              {(msg.evidenceStatus || (Array.isArray(msg.contextUsed) && msg.contextUsed.length > 0)) && (
+                                <div className="answer-meta-row">
+                                  {msg.evidenceStatus && (() => {
+                                    const formattedDate = formatEvidenceDate(msg.effectiveDate);
+                                    return (
+                                      <div
+                                        className={`evidence-status status-${msg.evidenceStatus.replaceAll('_', '-')}`}
+                                        role="status"
+                                        title={evidenceStatusHelp(msg.evidenceStatus, formattedDate)}
+                                      >
+                                        {evidenceStatusLabel(msg.evidenceStatus)}
+                                        {formattedDate && <span>· evaluated for {formattedDate}</span>}
+                                      </div>
+                                    );
+                                  })()}
+                                  {Array.isArray(msg.contextUsed) && msg.contextUsed.length > 0 && (
+                                    <div className="answer-context" role="status">
+                                      {`Context used: ${msg.contextUsed.map(context => context === 'business' ? 'business profile' : 'uploaded documents').join(' + ')}`}
+                                    </div>
+                                  )}
                                 </div>
                               )}
                               {msg.missingInputs?.length > 0 && (
@@ -1115,35 +1150,44 @@ function App({ initialAuthMode = 'signin' } = {}) {
                               {msg.conflicts?.length > 0 && (
                                 <div className="workflow-alert" role="alert"><strong>Evidence conflict:</strong> {msg.conflicts.join(' ')}</div>
                               )}
-                              {msg.citations?.length > 0 && (
-                                <div className="citation-list" aria-label="Answer evidence">
-                                  <div className="citation-heading">Sources from your documents (private evidence)</div>
-                                  <ol>
-                                    {msg.citations.map((citation, citationIndex) => {
-                                      const hasSamePageDuplicate = !citation.anchor && msg.citations.some(
-                                        (other, otherIndex) =>
-                                          otherIndex !== citationIndex &&
-                                          other.document_id === citation.document_id &&
-                                          other.page_number === citation.page_number,
-                                      );
-                                      return (
-                                        <li key={`${citation.evidence_id || citation.document_id || citationIndex}-${citation.page_number || citationIndex}`}>
-                                          <div className="citation-meta">
-                                            {citation.url ? <a href={citation.url} target="_blank" rel="noreferrer">{citation.title || citation.authority || 'Official source'}</a> : <span>{citation.file_name || 'Uploaded document'}</span>}
-                                            {citation.authority && citation.title !== citation.authority && <span> · {citation.authority}</span>}
-                                            {citation.anchor && <span> · {citation.anchor}</span>}
-                                            {citation.page_number && <span> · page {citation.page_number}</span>}
-                                            {hasSamePageDuplicate && <span> · excerpt {citationIndex + 1}</span>}
-                                            {citation.unavailable && <span> · Historical reference: source unavailable</span>}
-                                          </div>
-                                          <details onToggle={event => { if (event.currentTarget.open) trackWorkflow(workflowRef.current, 'evidence_opened'); }}><summary>Inspect supporting passage</summary><CitationSnippet snippet={citation.snippet} /></details>
-                                          {citation.last_checked_at && <div className="citation-freshness">Last checked {new Date(citation.last_checked_at).toLocaleDateString('en-IN')} · tier {citation.source_tier}</div>}
-                                        </li>
-                                      );
-                                    })}
-                                  </ol>
-                                </div>
-                              )}
+                              {msg.citations?.length > 0 && (() => {
+                                const { cited, other } = partitionCitations(msg);
+                                const renderCitationItem = (entry) => {
+                                  const { citation, index: citationIndex, number, hasSamePageDuplicate } = entry;
+                                  return (
+                                    <li key={`${citation.evidence_id || citation.document_id || citationIndex}-${citation.page_number || citationIndex}`} value={number}>
+                                      <div className="citation-meta">
+                                        {citation.url ? <a href={citation.url} target="_blank" rel="noreferrer">{citation.title || citation.authority || 'Official source'}</a> : <span>{citation.file_name || 'Uploaded document'}</span>}
+                                        {citation.authority && citation.title !== citation.authority && <span> · {citation.authority}</span>}
+                                        {citation.anchor && <span> · {citation.anchor}</span>}
+                                        {citation.page_number && <span> · page {citation.page_number}</span>}
+                                        {hasSamePageDuplicate && <span> · excerpt {number}</span>}
+                                        {citation.unavailable && <span> · Historical reference: source unavailable</span>}
+                                      </div>
+                                      <details onToggle={event => { if (event.currentTarget.open) trackWorkflow(workflowRef.current, 'evidence_opened'); }}><summary>Inspect supporting passage</summary><CitationSnippet snippet={citation.snippet} /></details>
+                                      {citation.last_checked_at && <div className="citation-freshness">Last checked {new Date(citation.last_checked_at).toLocaleDateString('en-IN')} · tier {citation.source_tier}</div>}
+                                    </li>
+                                  );
+                                };
+                                const summaryLabel = other.length
+                                  ? `Sources · ${cited.length} cited · ${other.length} other excerpt${other.length === 1 ? '' : 's'}`
+                                  : `Sources · ${cited.length} cited excerpt${cited.length === 1 ? '' : 's'}`;
+                                return (
+                                  <details className="citation-drawer" aria-label="Answer evidence">
+                                    <summary className="citation-drawer-summary">{summaryLabel}</summary>
+                                    <div className="citation-list">
+                                      <div className="citation-heading">Sources from your documents (private evidence)</div>
+                                      <ol>{cited.map(renderCitationItem)}</ol>
+                                      {other.length > 0 && (
+                                        <details className="citation-other-drawer">
+                                          <summary>Other retrieved excerpts ({other.length})</summary>
+                                          <ol>{other.map(renderCitationItem)}</ol>
+                                        </details>
+                                      )}
+                                    </div>
+                                  </details>
+                                );
+                              })()}
                               {msg.grounding === 'insufficient' && (
                                 <p className="grounding-warning" role="status">
                                   Retrieved document context is missing source metadata. Treat this answer as unverified and check the original file.
@@ -1154,21 +1198,23 @@ function App({ initialAuthMode = 'signin' } = {}) {
                                   Try again
                                 </button>
                               )}
-                              <p className="answer-disclaimer">{msg.answerMode === 'user_document_analysis' ? 'Private document evidence; current legal requirements need separate verification.' : 'General guidance. Verify legal and tax specifics before acting.'}</p>
                               <ActionSuggestions actions={msg.suggestedActions} businesses={businesses} defaultBusinessId={activeBusinessId}
                                 onCreateBusiness={createMinimalBusiness} onSave={(action, changes) => saveSuggestedAction(msg, action, changes)}
                                 onOpenTask={task => { handleSelectBusiness(task.business_id, businesses.find(business => business.id === task.business_id)); setCurrentView('workflow'); }} />
-                              {msg.evidenceStatus && (() => {
-                                const feedbackKey = msg.id || `${activeConvId || 'current'}:${idx}`;
-                                const feedbackStatus = feedbackState[feedbackKey];
-                                return (
-                                  <div className="answer-feedback" aria-label="Answer feedback">
-                                    <span>{feedbackStatus === 'saved' ? 'Feedback recorded' : feedbackStatus === 'error' ? 'Feedback could not be saved' : 'Was this answer useful?'}</span>
-                                    <button type="button" className="btn-ghost" onClick={() => submitAnswerFeedback(msg, idx, 'helpful')} disabled={feedbackStatus === 'saving' || feedbackStatus === 'saved'}><ThumbsUp size={14} /> Helpful</button>
-                                    <button type="button" className="btn-ghost" onClick={() => submitAnswerFeedback(msg, idx, 'report', 'incorrect')} disabled={feedbackStatus === 'saving' || feedbackStatus === 'saved'}><Flag size={14} /> Report</button>
-                                  </div>
-                                );
-                              })()}
+                              <div className="answer-footer-row">
+                                <p className="answer-disclaimer">{msg.answerMode === 'user_document_analysis' ? 'Private document evidence; verify legal specifics separately.' : 'General guidance. Verify legal and tax specifics before acting.'}</p>
+                                {msg.evidenceStatus && (() => {
+                                  const feedbackKey = msg.id || `${activeConvId || 'current'}:${idx}`;
+                                  const feedbackStatus = feedbackState[feedbackKey];
+                                  return (
+                                    <div className="answer-feedback" aria-label="Answer feedback">
+                                      <span>{feedbackStatus === 'saved' ? 'Feedback recorded' : feedbackStatus === 'error' ? 'Feedback could not be saved' : 'Useful?'}</span>
+                                      <button type="button" className="btn-ghost" onClick={() => submitAnswerFeedback(msg, idx, 'helpful')} disabled={feedbackStatus === 'saving' || feedbackStatus === 'saved'}><ThumbsUp size={14} /> Helpful</button>
+                                      <button type="button" className="btn-ghost" onClick={() => submitAnswerFeedback(msg, idx, 'report', 'incorrect')} disabled={feedbackStatus === 'saving' || feedbackStatus === 'saved'}><Flag size={14} /> Report</button>
+                                    </div>
+                                  );
+                                })()}
+                              </div>
                             </>
                           ) : (
                             <span>{msg.content}</span>

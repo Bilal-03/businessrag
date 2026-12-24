@@ -132,6 +132,16 @@ def test_pdf_noise_quote_matches_and_unique_wrong_source_repins():
     assert not result.missing_inputs
 
 
+def test_single_finding_renders_without_heading():
+    draft = DocumentAnalysis(
+        findings=[{'text': 'The name on the document is Northstar Studio.', 'source_number': 1, 'quote': 'confirm the approval contact'}],
+        actions=[],
+    )
+    result = render_document_analysis(draft, [SOURCE])
+    assert result.answer == 'The name on the document is Northstar Studio. [1]'
+    assert '### Key findings' not in result.answer
+
+
 def test_ambiguous_or_short_quote_fails_closed():
     dup_a = RetrievedSource('Confirm the approval contact before kickoff.', DOC, 'a.pdf', 1, 1.0)
     dup_b = RetrievedSource('Confirm the approval contact before kickoff.', DOC, 'b.pdf', 1, 0.9)

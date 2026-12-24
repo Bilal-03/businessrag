@@ -101,6 +101,7 @@ test("preserves message identity, order, citations, and title through navigation
   await expect(page.locator(".message-bubble").nth(1)).toContainText(
     "Grounded answer",
   );
+  await page.locator(".citation-drawer-summary").click();
   await expect(page.locator(".citation-list")).toContainText(
     "employee-handbook.pdf",
   );

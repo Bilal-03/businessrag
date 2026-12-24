@@ -22,6 +22,9 @@ test('streams a source-aware answer with citation metadata', async ({ page }) =>
   await expect(page.getByText('Context used: uploaded documents')).toBeVisible();
   await expect(page.getByText('Partial support')).toBeVisible();
   await expect(page.getByText('evaluated for 16 Aug 2026')).toBeVisible();
+  const sourcesToggle = page.locator('.citation-drawer-summary');
+  await expect(sourcesToggle).toContainText('Sources · 1 cited excerpt');
+  await sourcesToggle.click();
   await expect(page.getByText(/Sources from your documents/)).toBeVisible();
   await expect(page.locator('.citation-list').getByText('employee-handbook.pdf')).toBeVisible();
   await expect(page.getByText('page 2')).toBeVisible();
@@ -35,6 +38,7 @@ test('wraps long document citation snippets inside the chat panel', async ({ pag
   const input = page.getByLabel('Ask BizGuide a question');
   await input.fill('Show the relevant document excerpt.');
   await page.getByRole('button', { name: 'Send message' }).click();
+  await page.locator('.citation-drawer-summary').click();
   await expect(page.getByText(/Sources from your documents/)).toBeVisible();
 
   await page.getByText('Inspect supporting passage', { exact: true }).first().click();
