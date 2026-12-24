@@ -101,11 +101,62 @@ def test_task_save_failure_is_recoverable(monkeypatch):
     assert response.status_code == 503
 
 
+def test_pdf_noise_quote_matches_and_unique_wrong_source_repins():
+    noisy_source = RetrievedSource(
+        'Built an AI–powered “multi-agent” platform • Budget: ₹10,000.',
+        DOC,
+        'resume.pdf',
+        1,
+        1.0,
+    )
+    second_source = RetrievedSource(
+        'B.Tech in Computer Science and Engineering at VIT Chennai.',
+        DOC,
+        'resume.pdf',
+        1,
+        0.95,
+    )
+    draft = DocumentAnalysis(
+        findings=[
+            {'text': 'Built an AI platform.', 'source_number': 1, 'quote': 'AI-powered "multi-agent" platform Budget'},
+            {'text': 'B.Tech at VIT Chennai.', 'source_number': 1, 'quote': 'Computer Science and Engineering at VIT Chennai'},
+        ],
+        actions=[
+            {'title': 'Confirm budget', 'rationale': 'Verify listed amount.', 'source_number': 2, 'quote': 'Budget: 10000'},
+        ],
+    )
+    result = render_document_analysis(draft, [noisy_source, second_source])
+    assert '[1]' in result.answer
+    assert '[2]' in result.answer
+    assert result.suggested_actions[0].citation_refs == ['document:1']
+    assert not result.missing_inputs
+
+
+def test_ambiguous_or_short_quote_fails_closed():
+    dup_a = RetrievedSource('Confirm the approval contact before kickoff.', DOC, 'a.pdf', 1, 1.0)
+    dup_b = RetrievedSource('Confirm the approval contact before kickoff.', DOC, 'b.pdf', 1, 0.9)
+    draft = DocumentAnalysis(
+        findings=[
+            {'text': 'Ambiguous wrong source', 'source_number': 3, 'quote': 'Confirm the approval contact'},
+            {'text': 'Too short', 'source_number': 1, 'quote': '-- ab --'},
+        ],
+        actions=[],
+    )
+    result = render_document_analysis(draft, [dup_a, dup_b])
+    assert result.grounding == 'insufficient'
+    assert result.missing_inputs
+
+
 def test_gemini_api_version_preserves_system_instruction_support(monkeypatch):
     from src.llm import llm_client
     llm_client._get_model.cache_clear()
+    llm_client._get_analysis_model.cache_clear()
     monkeypatch.setattr(llm_client, 'ChatGoogleGenerativeAI', lambda **kwargs: kwargs)
     try:
         assert llm_client._get_model()['api_version'] == 'v1beta'
+        analysis_cfg = llm_client._get_analysis_model()
+        assert analysis_cfg['api_version'] == 'v1beta'
+        assert analysis_cfg['temperature'] == 0.0
     finally:
         llm_client._get_model.cache_clear()
+        llm_client._get_analysis_model.cache_clear()
