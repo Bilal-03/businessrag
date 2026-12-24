@@ -13,7 +13,7 @@
   <p>
     <img src="https://img.shields.io/badge/React-19-20232a?style=flat-square&logo=react" alt="React 19" />
     <img src="https://img.shields.io/badge/FastAPI-Python-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
-    <img src="https://img.shields.io/badge/Gemini-Flash%20Latest-4285f4?style=flat-square&logo=google&logoColor=white" alt="Gemini Flash Latest" />
+    <img src="https://img.shields.io/badge/Gemini-2.5%20Flash-4285f4?style=flat-square&logo=google&logoColor=white" alt="Gemini 2.5 Flash" />
     <img src="https://img.shields.io/badge/Supabase-Postgres%20%2B%20RLS-3ecf8e?style=flat-square&logo=supabase&logoColor=white" alt="Supabase" />
     <img src="https://img.shields.io/badge/Pinecone-vector%20search-00bfa5?style=flat-square" alt="Pinecone" />
   </p>
@@ -175,7 +175,7 @@ When `ASYNC_DOCUMENT_INGESTION_ENABLED=true`, uploads are written to a private S
 | --- | --- |
 | **Frontend** | React 19, Vite 8, Framer Motion, Lucide React, React Markdown, Remark GFM |
 | **Backend** | FastAPI, Pydantic Settings, Uvicorn, PyPDF, multipart uploads |
-| **AI** | Google Gemini Flash Latest (`gemini-flash-latest`, currently Gemini 3.8 Flash) for generation; Gemini Embedding 2 for vectors |
+| **AI** | Google Gemini 2.5 Flash for generation; Gemini Embedding 2 for vectors |
 | **Retrieval** | Pinecone serverless index with 3,072-dimensional cosine embeddings; LangChain integration |
 | **Persistence** | Supabase Auth, Postgres, Row Level Security, private Storage, REST access from the API |
 | **Async work** | Redis-backed document queue with a development in-process fallback |
@@ -257,7 +257,7 @@ Start from [`.env.example`](.env.example). The important values are:
 
 ```env
 GEMINI_API_KEY=...
-GEMINI_MODEL=gemini-flash-latest
+GEMINI_MODEL=gemini-2.5-flash
 PINECONE_API_KEY=...
 PINECONE_INDEX_NAME=bizguide-index-v2
 
