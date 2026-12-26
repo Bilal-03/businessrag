@@ -45,7 +45,7 @@ npm run test:e2e:visual
 npm run demo:portfolio
 ```
 
-Use the test environment variables from CI; never run test traffic against production credentials. The browser suite intercepts auth/storage/API calls using synthetic fixtures. `scripts/verify_document_migration.mjs <pglite-package-entry>` validates the complete SQL chain locally, including owner isolation, legacy inserts, and duplicate actions; `scripts/validate_migrations.sh` remains the native PostgreSQL CI check. The local PGlite check omits only the `CREATE EXTENSION pgcrypto` statement because these migrations use built-in `gen_random_uuid()`.
+Use the test environment variables from CI; never run test traffic against production credentials. The browser suite intercepts auth/storage/API calls using synthetic fixtures. `scripts/validate_migrations.sh` is the native PostgreSQL CI check validating the complete SQL chain and owner isolation.
 
 ## Quality limits
 

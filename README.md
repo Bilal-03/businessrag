@@ -32,8 +32,6 @@ The signed-in workflow adds explicit source selection, editable evidence-linked 
 
 - [Product case study and actual internal results](docs/PORTFOLIO_CASE_STUDY.md)
 - [Migration, compatibility, and deployment order](docs/DOCUMENT_WORKFLOW_RELEASE.md)
-- [Evaluation rubric and remaining quality gate](docs/PRODUCT_EVALUATION.md)
-- [Product-focused resume copy](output/pdf/Bilal-Choudhary-Product-Resume.pdf)
 
 **Status:** implemented and locally verified; not deployed. The live-model semantic gate remains open because of Gemini's daily quota and pending owner review. There are no customer adoption or growth claims.
 
@@ -135,7 +133,7 @@ BizGuide separates helpfulness from certainty. The assistant may provide general
 - Server credentials stay on the API side. `VITE_*` values are public browser configuration and must never contain secrets.
 - The application exposes privacy-safe aggregate metrics and optional Sentry/PostHog integrations without sending prompts, answers, document names, or tokens.
 
-The safeguards are implemented in code, but they do not make the legal catalog complete. Read the [trusted release controls](docs/TRUSTED_BIZGUIDE_RELEASE.md) before treating the product as production compliance infrastructure.
+The safeguards are implemented in code, but they do not make the legal catalog complete. Read the [release and verification guide](docs/DOCUMENT_WORKFLOW_RELEASE.md) before deploying changes.
 
 ## Architecture
 
@@ -453,7 +451,6 @@ businessrag/
 ├── supabase/
 │   └── migrations/              # Ordered additive schema and RLS migrations
 ├── docs/                        # Rollout, accessibility, observability, and case-study guides
-├── evals/                       # Document-workflow evaluation cases
 ├── scripts/                     # Migration validation and workflow summary tooling
 ├── .github/workflows/quality.yml
 ├── .env.example
@@ -462,7 +459,7 @@ businessrag/
 
 ## Roadmap and current limits
 
-- Complete the live-model semantic evaluation gate for the 30-case document-workflow dataset (`evals/document_workflow_cases.json`).
+- Complete the live-model semantic evaluation gate for the 30-case document-workflow dataset.
 - Validate the document-to-action workflow directly with first-time service founders.
 - Keep private document evidence clearly distinct from official legal or tax advice.
 

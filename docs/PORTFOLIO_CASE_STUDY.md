@@ -33,9 +33,9 @@ Three alternating paired Chromium runs compared the original Git revision with t
 | Median automated time to prepared answer | 971 ms | 1,913 ms |
 | Saved tasks retaining the originating answer/evidence link | 0/3 | 3/3 |
 
-This benchmark establishes a functional gain in evidence continuity. It does **not** establish a speed improvement: the revised journey was slower under this automation. Timings exclude authentication, PDF ingestion, live model latency, and human reading/decision time. Three runs are descriptive engineering evidence, not a user study or causal growth result. Raw observations are in `artifacts/document-workflow-benchmark.json`.
+This benchmark establishes a functional gain in evidence continuity. It does **not** establish a speed improvement: the revised journey was slower under this automation. Timings exclude authentication, PDF ingestion, live model latency, and human reading/decision time. Three runs are descriptive engineering evidence, not a user study or causal growth result.
 
-Product metrics use anonymous workflow IDs, separate demo/internal/real-user cohorts, and distinct-workflow denominators. Instrumented capabilities are not adoption results. Reproducible analysis is provided in `scripts/summarize_workflows.py` and `docs/PRODUCT_MEASUREMENT.sql`.
+Product metrics use anonymous workflow IDs, separate demo/internal/real-user cohorts, and distinct-workflow denominators. Instrumented capabilities are not adoption results. Reproducible analysis is provided in `scripts/summarize_workflows.py`.
 
 ## AI quality: what is established and what remains open
 
